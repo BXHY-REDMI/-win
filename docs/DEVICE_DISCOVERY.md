@@ -2,9 +2,17 @@
 
 ## Current implementation
 
-The desktop application enumerates present Windows HID device interfaces using SetupAPI, opens each interface with zero desired access, and reads HID attributes and descriptive strings. It keeps interfaces whose vendor ID is Apple (0x05AC).
+The desktop application enumerates present Windows HID device interfaces using SetupAPI, opens each interface with zero desired access, and reads HID attributes, descriptive strings and HID top-level collection capabilities through HidD/HidP APIs.
 
-The UI exposes an explicit **Scan devices** action and displays product/manufacturer strings plus VID/PID.
+Only interfaces whose HID attributes identify Apple (VID 0x05AC) are included. The UI displays product/manufacturer strings, VID/PID, top-level Usage Page/Usage and input/output/feature report lengths.
+
+## Collection hints
+
+- Generic Desktop (0x01), Mouse (0x02): mouse collection.
+- Generic Desktop (0x01), Keyboard (0x06): keyboard collection.
+- Digitizer (0x0D), Touch Pad (0x05): touchpad collection.
+
+These are descriptor-level hints, not proof of a particular Apple product or supported behavior. Product strings and collection layouts can vary by model, transport and firmware.
 
 ## Important limitations
 
@@ -19,4 +27,4 @@ The UI exposes an explicit **Scan devices** action and displays product/manufact
 
 ## Next engineering step
 
-Add a descriptor inspection layer that records Usage Page, Usage, report lengths and collection identity. Use those descriptors to select narrowly scoped input readers. Keep raw report contents in memory only and add device-specific decoders only after real hardware captures and repeatable test vectors are available.
+Build a bounded input reader for carefully selected collections and validate its lifecycle, cancellation and report sizes on Windows. Add device-specific decoders only after real hardware captures and repeatable golden test vectors are available.
