@@ -1,0 +1,32 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [ main, "dev/**" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore src/MagicControl.sln
+
+      - name: Build
+        run: dotnet build src/MagicControl.sln --configuration Release --no-restore
+
+      - name: Publish win-x64
+        run: dotnet publish src/MagicControl/MagicControl.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/MagicControl
