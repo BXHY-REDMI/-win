@@ -46,7 +46,7 @@ public sealed class HidDeviceDiscoveryService
                     var error = Marshal.GetLastWin32Error();
                     if (error == ErrorNoMoreItems)
                         break;
-                    continue;
+                    throw new Win32Exception(error, "Failed while enumerating HID interfaces.");
                 }
 
                 var requiredSize = 0;
@@ -120,15 +120,13 @@ public sealed class HidDeviceDiscoveryService
             path);
     }
 
-    private static string ReadHidString(
-        SafeFileHandle handle,
-        HidStringReader reader)
+    private static string ReadHidString(SafeFileHandle handle, HidStringReader reader)
     {
         var buffer = Marshal.AllocHGlobal(StringBufferBytes);
         try
         {
-            for (var i = 0; i < StringBufferBytes / IntPtr.Size; i++)
-                Marshal.WriteIntPtr(buffer, i * IntPtr.Size, IntPtr.Zero);
+            for (var offset = 0; offset < StringBufferBytes; offset += IntPtr.Size)
+                Marshal.WriteIntPtr(buffer, offset, IntPtr.Zero);
 
             if (!reader(handle, buffer, StringBufferBytes))
                 return string.Empty;
