@@ -28,8 +28,8 @@ jobs:
       - name: Build
         run: dotnet build src/MagicControl.sln --configuration Release --no-restore
 
-      - name: Publish win-x64
-        run: dotnet publish src/MagicControl/MagicControl.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/MagicControl
+      - name: Publish self-contained win-x64
+        run: dotnet publish src/MagicControl/MagicControl.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output artifacts/MagicControl
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
