@@ -1,28 +1,42 @@
 # Magic Control
 
-A Windows desktop utility for Apple Magic Mouse, Magic Trackpad, and Magic Keyboard.
+A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Magic Keyboard.
+
+## Current implementation
+
+- .NET 8 Windows Forms desktop shell.
+- Windows HID interface enumeration through SetupAPI.
+- Apple vendor identification (VID 0x05AC).
+- HID top-level usage and input/output/feature report length inspection.
+- Explicit device scan UI.
+- Windows x64 GitHub Actions build and downloadable build artifact.
+
+The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. No input reports are read, no Feature Reports are sent, and no raw report data is persisted.
 
 ## Project direction
 
 - Target: Windows 10/11 x64.
 - Application stack: C# and .NET 8.
 - Start with user-mode Windows APIs; kernel drivers are out of scope unless real-device evidence proves they are required and a signed, supportable driver path exists.
-- Separate device discovery, HID acquisition, report decoding, gesture processing, keyboard mapping, battery status, and background operation into testable modules.
+- Keep device discovery, HID acquisition, report decoding, gesture processing, keyboard mapping, battery status, and background operation as separate testable modules.
 - Synthetic HID reports are useful for unit tests but never count as real-device compatibility evidence.
 - Do not require test-signing mode or unsigned drivers.
 
 ## Planned milestones
 
-1. Repository foundation and Windows CI.
-2. Device discovery and diagnostics.
-3. HID input acquisition and protocol validation.
-4. Mouse and trackpad gestures and scrolling.
-5. Keyboard remapping and battery/connection status.
-6. Background operation, installer, upgrade and uninstall validation.
+1. Device discovery and descriptor diagnostics.
+2. Real-device input acquisition and protocol validation.
+3. Mouse and trackpad gestures and scrolling.
+4. Keyboard remapping and battery/connection status.
+5. Background operation, installer, upgrade and uninstall validation.
+
+## Build
+
+Pushes to `dev/**` and `main` run the Windows CI workflow. The workflow publishes a Windows x64 self-contained application artifact.
 
 ## Validation policy
 
-Features are marked complete only after relevant automated tests and, where hardware behavior is involved, real-device validation. The project does not yet claim hardware compatibility.
+Features are marked complete only after relevant automated tests and, where hardware behavior is involved, real-device validation. The project does not yet claim Magic Mouse, Trackpad or Keyboard input compatibility.
 
 ## License
 
