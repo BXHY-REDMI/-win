@@ -6,8 +6,8 @@ using MagicControl.Models;
 namespace MagicControl.Services;
 
 /// <summary>
-/// Enumerates present HID interfaces and returns interfaces whose HID attributes
-/// identify Apple (VID 0x05AC). This is discovery only; it does not read input reports.
+/// Enumerates present HID interfaces and returns Apple (VID 0x05AC) collections
+/// with their HID top-level usage and report lengths. Does not read input reports.
 /// </summary>
 public sealed class HidDeviceDiscoveryService
 {
@@ -19,6 +19,7 @@ public sealed class HidDeviceDiscoveryService
     private const ushort AppleVendorId = 0x05AC;
     private const int ErrorNoMoreItems = 259;
     private const int StringBufferBytes = 512;
+    private const int HidpStatusSuccess = 0x00110000;
 
     public IReadOnlyList<HidDeviceInfo> ScanAppleDevices()
     {
@@ -109,6 +110,7 @@ public sealed class HidDeviceDiscoveryService
             attributes.VendorId != AppleVendorId)
             return null;
 
+        var caps = ReadCapabilities(handle);
         var product = ReadHidString(handle, HidD_GetProductString);
         var manufacturer = ReadHidString(handle, HidD_GetManufacturerString);
 
@@ -117,7 +119,28 @@ public sealed class HidDeviceDiscoveryService
             manufacturer,
             attributes.VendorId,
             attributes.ProductId,
-            path);
+            path,
+            caps.UsagePage,
+            caps.Usage,
+            caps.InputReportByteLength,
+            caps.OutputReportByteLength,
+            caps.FeatureReportByteLength);
+    }
+
+    private static HidpCaps ReadCapabilities(SafeFileHandle handle)
+    {
+        if (!HidD_GetPreparsedData(handle, out var preparsedData))
+            return default;
+
+        try
+        {
+            var status = HidP_GetCaps(preparsedData, out var caps);
+            return status == HidpStatusSuccess ? caps : default;
+        }
+        finally
+        {
+            _ = HidD_FreePreparsedData(preparsedData);
+        }
     }
 
     private static string ReadHidString(SafeFileHandle handle, HidStringReader reader)
@@ -161,6 +184,43 @@ public sealed class HidDeviceDiscoveryService
         public UIntPtr Reserved;
     }
 
+    [StructLayout(LayoutKind.Sequential, Pack = 2)]
+    private struct HidpCaps
+    {
+        public ushort Usage;
+        public ushort UsagePage;
+        public ushort InputReportByteLength;
+        public ushort OutputReportByteLength;
+        public ushort FeatureReportByteLength;
+        public ushort Reserved0;
+        public ushort Reserved1;
+        public ushort Reserved2;
+        public ushort Reserved3;
+        public ushort Reserved4;
+        public ushort Reserved5;
+        public ushort Reserved6;
+        public ushort Reserved7;
+        public ushort Reserved8;
+        public ushort Reserved9;
+        public ushort Reserved10;
+        public ushort Reserved11;
+        public ushort Reserved12;
+        public ushort Reserved13;
+        public ushort Reserved14;
+        public ushort Reserved15;
+        public ushort Reserved16;
+        public ushort NumberLinkCollectionNodes;
+        public ushort NumberInputButtonCaps;
+        public ushort NumberInputValueCaps;
+        public ushort NumberInputDataIndices;
+        public ushort NumberOutputButtonCaps;
+        public ushort NumberOutputValueCaps;
+        public ushort NumberOutputDataIndices;
+        public ushort NumberFeatureButtonCaps;
+        public ushort NumberFeatureValueCaps;
+        public ushort NumberFeatureDataIndices;
+    }
+
     [DllImport("hid.dll")]
     private static extern void HidD_GetHidGuid(out Guid hidGuid);
 
@@ -178,6 +238,18 @@ public sealed class HidDeviceDiscoveryService
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool HidD_GetManufacturerString(
         SafeFileHandle hidDeviceObject, IntPtr buffer, int bufferLength);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool HidD_GetPreparsedData(
+        SafeFileHandle hidDeviceObject, out IntPtr preparsedData);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool HidD_FreePreparsedData(IntPtr preparsedData);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    private static extern int HidP_GetCaps(IntPtr preparsedData, out HidpCaps capabilities);
 
     [DllImport("setupapi.dll", SetLastError = true)]
     private static extern IntPtr SetupDiGetClassDevs(
