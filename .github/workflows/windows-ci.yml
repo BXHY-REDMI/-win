@@ -30,3 +30,11 @@ jobs:
 
       - name: Publish win-x64
         run: dotnet publish src/MagicControl/MagicControl.csproj --configuration Release --runtime win-x64 --self-contained false --output artifacts/MagicControl
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MagicControl-win-x64
+          path: artifacts/MagicControl/
+          if-no-files-found: error
+          retention-days: 14
