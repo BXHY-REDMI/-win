@@ -14,7 +14,7 @@ public sealed class MainForm : Form
     {
         Text = "Magic Control";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(900, 600);
+        MinimumSize = new Size(980, 620);
         BackColor = Color.FromArgb(18, 20, 25);
         ForeColor = Color.FromArgb(238, 240, 244);
         Font = new Font("Segoe UI", 10F);
@@ -42,25 +42,25 @@ public sealed class MainForm : Form
         _scanButton.Click += async (_, _) => await ScanDevicesAsync();
 
         _deviceList.Location = new Point(32, 174);
-        _deviceList.Size = new Size(820, 330);
+        _deviceList.Size = new Size(900, 350);
         _deviceList.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _deviceList.View = View.Details;
         _deviceList.FullRowSelect = true;
         _deviceList.GridLines = true;
         _deviceList.BackColor = Color.FromArgb(29, 33, 41);
         _deviceList.ForeColor = Color.FromArgb(238, 240, 244);
-        _deviceList.Columns.Add("Device", 260);
-        _deviceList.Columns.Add("Category", 180);
-        _deviceList.Columns.Add("Vendor ID", 110);
-        _deviceList.Columns.Add("Product ID", 110);
-        _deviceList.Columns.Add("Manufacturer", 140);
+        _deviceList.Columns.Add("Device", 220);
+        _deviceList.Columns.Add("Collection", 180);
+        _deviceList.Columns.Add("VID:PID", 100);
+        _deviceList.Columns.Add("HID Usage", 160);
+        _deviceList.Columns.Add("Report bytes (in/out/feature)", 220);
 
         var note = new Label
         {
-            Text = "Discovery only: input reports, gestures, battery data and device control are not implemented yet.",
+            Text = "Discovery and descriptor metadata only. No input reports are read; gestures and battery support are not implemented.",
             AutoSize = true,
             ForeColor = Color.FromArgb(170, 178, 190),
-            Location = new Point(36, 520),
+            Location = new Point(36, 540),
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left
         };
 
@@ -101,9 +101,9 @@ public sealed class MainForm : Form
     {
         var item = new ListViewItem(device.DisplayName);
         item.SubItems.Add(device.DeviceType);
-        item.SubItems.Add($"0x{device.VendorId:X4}");
-        item.SubItems.Add($"0x{device.ProductId:X4}");
-        item.SubItems.Add(string.IsNullOrWhiteSpace(device.Manufacturer) ? "Unknown" : device.Manufacturer);
+        item.SubItems.Add($"{device.VendorId:X4}:{device.ProductId:X4}");
+        item.SubItems.Add(device.UsageDescription);
+        item.SubItems.Add($"{device.InputReportLength}/{device.OutputReportLength}/{device.FeatureReportLength}");
         item.Tag = device;
         _deviceList.Items.Add(item);
     }
