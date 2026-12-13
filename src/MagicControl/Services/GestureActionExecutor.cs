@@ -93,7 +93,7 @@ public static class GestureActionExecutor
     private static void Send(INPUT[] inputs)
     {
         var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
-        if (sent != inputs.Length)
+        if (sent != (uint)inputs.Length)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows did not accept the complete gesture action.");
     }
 
