@@ -1,3 +1,5 @@
+using MagicControl.Services;
+
 namespace MagicControl;
 
 internal static class Program
@@ -5,6 +7,13 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length > 0 &&
+            args[0] is "--apply-apple-keymap" or "--restore-apple-keymap")
+        {
+            Environment.ExitCode = AppleKeyboardLayoutService.RunElevatedWorker(args[0]);
+            return;
+        }
+
         ApplicationConfiguration.Initialize();
         var startHidden = args.Any(arg =>
             string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase));
