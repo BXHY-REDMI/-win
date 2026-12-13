@@ -58,6 +58,14 @@ public sealed class TrackpadDriverInstaller
             ?? throw new InvalidDataException("The upstream driver asset has no file name.");
         var downloadUrl = asset.GetProperty("browser_download_url").GetString()
             ?? throw new InvalidDataException("The upstream driver asset has no download URL.");
+        if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out var assetUri) ||
+            assetUri.Scheme != Uri.UriSchemeHttps ||
+            !assetUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+            !assetUri.AbsolutePath.StartsWith(
+                "/vitoplantamura/MagicTrackpad2ForWindows/releases/download/",
+                StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFileName(assetName) != assetName)
+            throw new InvalidDataException("The upstream release asset URL or name is not an expected GitHub release download.");
         var assetSize = asset.TryGetProperty("size", out var sizeValue) ? sizeValue.GetInt64() : 0;
         if (assetSize is <= 0 or > MaximumArchiveBytes)
             throw new InvalidDataException("The driver archive size is outside the permitted download limit.");
@@ -95,19 +103,21 @@ public sealed class TrackpadDriverInstaller
         progress?.Report("Checking package contents and Microsoft signature…");
         if (Directory.Exists(extractPath))
             Directory.Delete(extractPath, recursive: true);
-        ZipFile.ExtractToDirectory(archivePath, extractPath, overwriteFiles: true);
+        DriverPackageArchive.ExtractValidated(archivePath, extractPath);
 
-        var infPath = Directory.EnumerateFiles(extractPath, "AmtPtpDevice.inf", SearchOption.AllDirectories)
-            .FirstOrDefault(path => path.Contains($"{Path.DirectorySeparatorChar}AMD64{Path.DirectorySeparatorChar}",
-                StringComparison.OrdinalIgnoreCase));
-        if (infPath is null)
-            throw new InvalidDataException("The archive does not contain the expected AMD64 AmtPtpDevice.inf.");
+        var infFiles = Directory.EnumerateFiles(extractPath, "AmtPtpDevice.inf", SearchOption.AllDirectories)
+            .Where(path => path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Any(segment => segment.Equals("AMD64", StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+        if (infFiles.Length != 1)
+            throw new InvalidDataException("The archive must contain exactly one AMD64 AmtPtpDevice.inf.");
 
+        var infPath = infFiles[0];
         var packageDirectory = Path.GetDirectoryName(infPath)!;
-        var catalogPath = Directory.EnumerateFiles(packageDirectory, "*.cat", SearchOption.TopDirectoryOnly).FirstOrDefault();
-        var driverPath = Directory.EnumerateFiles(packageDirectory, "*.sys", SearchOption.TopDirectoryOnly).FirstOrDefault();
-        if (catalogPath is null || driverPath is null)
-            throw new InvalidDataException("The driver package is missing its catalog or driver binary.");
+        var catalogs = Directory.EnumerateFiles(packageDirectory, "*.cat", SearchOption.TopDirectoryOnly).ToArray();
+        var drivers = Directory.EnumerateFiles(packageDirectory, "*.sys", SearchOption.TopDirectoryOnly).ToArray();
+        if (catalogs.Length != 1 || drivers.Length != 1)
+            throw new InvalidDataException("The AMD64 driver package must contain exactly one catalog and one driver binary.");
         if (!VerifyAuthenticodeCatalog(catalogPath))
             throw new InvalidDataException("The driver catalog signature is not valid. The package was not installed.");
 
@@ -145,13 +155,19 @@ public sealed class TrackpadDriverInstaller
 
             if (!fullPath.StartsWith(localDriverRoot, StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(fullPath) ||
-                !fullPath.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))
+                !Path.GetFileName(fullPath).Equals("AmtPtpDevice.inf", StringComparison.OrdinalIgnoreCase))
                 return 2;
 
             var sourceDirectory = Path.GetDirectoryName(fullPath)!;
-            var sourceCatalog = Directory.EnumerateFiles(sourceDirectory, "*.cat", SearchOption.TopDirectoryOnly)
-                .FirstOrDefault();
-            if (sourceCatalog is null || !VerifyAuthenticodeCatalog(sourceCatalog))
+            var sourceFiles = Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.TopDirectoryOnly).ToArray();
+            if (sourceFiles.Length is < 3 or > 32 ||
+                Directory.EnumerateDirectories(sourceDirectory, "*", SearchOption.AllDirectories).Any())
+                return 2;
+
+            var sourceCatalogs = sourceFiles.Where(path => Path.GetExtension(path).Equals(".cat", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var sourceDrivers = sourceFiles.Where(path => Path.GetExtension(path).Equals(".sys", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (sourceCatalogs.Length != 1 || sourceDrivers.Length != 1 ||
+                !VerifyAuthenticodeCatalog(sourceCatalogs[0]))
                 return 4;
 
             // Copy into a protected ProgramData location before elevation-sensitive install.
@@ -164,18 +180,16 @@ public sealed class TrackpadDriverInstaller
             stagingDirectory = Path.Combine(protectedRoot, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stagingDirectory);
 
-            foreach (var sourceFile in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
+            foreach (var sourceFile in sourceFiles)
             {
-                var relativePath = Path.GetRelativePath(sourceDirectory, sourceFile);
-                var destination = Path.Combine(stagingDirectory, relativePath);
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                var destination = Path.Combine(stagingDirectory, Path.GetFileName(sourceFile));
                 File.Copy(sourceFile, destination, overwrite: false);
             }
 
             var stagedInf = Path.Combine(stagingDirectory, Path.GetFileName(fullPath));
-            var stagedCatalog = Directory.EnumerateFiles(stagingDirectory, "*.cat", SearchOption.AllDirectories)
-                .FirstOrDefault();
-            if (!File.Exists(stagedInf) || stagedCatalog is null || !VerifyAuthenticodeCatalog(stagedCatalog))
+            var stagedCatalogs = Directory.EnumerateFiles(stagingDirectory, "*.cat", SearchOption.TopDirectoryOnly).ToArray();
+            if (!File.Exists(stagedInf) || stagedCatalogs.Length != 1 ||
+                !VerifyAuthenticodeCatalog(stagedCatalogs[0]))
                 return 5;
 
             var pnputil = Path.Combine(Environment.SystemDirectory, "pnputil.exe");
