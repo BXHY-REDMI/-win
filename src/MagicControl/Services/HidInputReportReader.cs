@@ -1,0 +1,266 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using MagicControl.Models;
+
+namespace MagicControl.Services;
+
+/// <summary>
+/// Reads and immediately discards input reports from an explicitly selected
+/// Apple mouse or trackpad HID collection. Raw report bytes are never exposed
+/// or persisted by this diagnostic service.
+/// </summary>
+public sealed class HidInputReportReader : IAsyncDisposable
+{
+    private const uint GenericRead = 0x80000000;
+    private const uint FileShareRead = 0x00000001;
+    private const uint FileShareWrite = 0x00000002;
+    private const uint OpenExisting = 3;
+    private const uint FileFlagOverlapped = 0x40000000;
+    private const int MinimumReportLength = 2;
+    private const int MaximumReportLength = 4096;
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
+
+    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private FileStream? _stream;
+    private CancellationTokenSource? _cancellation;
+    private Task? _readerTask;
+    private bool _disposed;
+
+    public event EventHandler<HidInputReportEventArgs>? ReportRead;
+    public event EventHandler<HidInputReadErrorEventArgs>? ReadError;
+
+    public async Task StartAsync(HidDeviceInfo device, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!device.SupportsInputDiagnostics)
+            throw new NotSupportedException("Input diagnostics are limited to mouse and trackpad HID collections.");
+
+        if (device.InputReportLength is < MinimumReportLength or > MaximumReportLength)
+            throw new InvalidOperationException(
+                $"The HID input report length ({device.InputReportLength}) is outside the supported range.");
+
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_readerTask is { IsCompleted: false })
+                throw new InvalidOperationException("Input diagnostics are already running.");
+
+            await CleanupCompletedSessionAsync().ConfigureAwait(false);
+
+            var handle = CreateFile(
+                device.DevicePath,
+                GenericRead,
+                FileShareRead | FileShareWrite,
+                IntPtr.Zero,
+                OpenExisting,
+                FileFlagOverlapped,
+                IntPtr.Zero);
+
+            if (handle.IsInvalid)
+            {
+                var error = Marshal.GetLastWin32Error();
+                handle.Dispose();
+                throw new Win32Exception(error, "Unable to open the selected HID collection for input diagnostics.");
+            }
+
+            FileStream stream;
+            try
+            {
+                stream = new FileStream(
+                    handle,
+                    FileAccess.Read,
+                    bufferSize: device.InputReportLength,
+                    isAsync: true);
+            }
+            catch
+            {
+                handle.Dispose();
+                throw;
+            }
+
+            var cancellation = new CancellationTokenSource();
+            _stream = stream;
+            _cancellation = cancellation;
+            _readerTask = ReadLoopAsync(stream, cancellation.Token);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    public async Task StopAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await StopCurrentSessionAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    private async Task ReadLoopAsync(FileStream stream, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[MaximumReportLength];
+        long readOperations = 0;
+
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var bytesRead = await stream.ReadAsync(
+                    buffer.AsMemory(0, Math.Min(buffer.Length, stream.ReadTimeout > 0
+                        ? buffer.Length
+                        : buffer.Length)),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (bytesRead <= 0)
+                    break;
+
+                readOperations++;
+                RaiseReportRead(new HidInputReportEventArgs(
+                    readOperations,
+                    bytesRead,
+                    DateTimeOffset.Now));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected when the user stops diagnostics or closes the app.
+        }
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The stop timeout may close the stream to unblock a pending read.
+        }
+        catch (Exception ex)
+        {
+            RaiseReadError(ex);
+        }
+    }
+
+    private async Task CleanupCompletedSessionAsync()
+    {
+        if (_readerTask is { IsCompleted: false })
+            return;
+
+        _stream?.Dispose();
+        _stream = null;
+        _cancellation?.Dispose();
+        _cancellation = null;
+        _readerTask = null;
+        await Task.CompletedTask;
+    }
+
+    private async Task StopCurrentSessionAsync()
+    {
+        var cancellation = _cancellation;
+        var stream = _stream;
+        var readerTask = _readerTask;
+
+        if (cancellation is null && stream is null && readerTask is null)
+            return;
+
+        cancellation?.Cancel();
+
+        if (readerTask is not null)
+        {
+            var completed = await Task.WhenAny(readerTask, Task.Delay(StopTimeout)).ConfigureAwait(false);
+            if (completed != readerTask)
+                stream?.Dispose();
+
+            try
+            {
+                await readerTask.ConfigureAwait(false);
+            }
+            catch
+            {
+                // ReadLoopAsync contains expected and unexpected read failures.
+            }
+        }
+
+        stream?.Dispose();
+        cancellation?.Dispose();
+        _stream = null;
+        _cancellation = null;
+        _readerTask = null;
+    }
+
+    private void RaiseReportRead(HidInputReportEventArgs args)
+    {
+        var handlers = ReportRead;
+        if (handlers is null)
+            return;
+
+        foreach (EventHandler<HidInputReportEventArgs> handler in handlers.GetInvocationList())
+        {
+            try { handler(this, args); }
+            catch { /* A UI observer must never terminate the HID read loop. */ }
+        }
+    }
+
+    private void RaiseReadError(Exception exception)
+    {
+        var args = new HidInputReadErrorEventArgs(exception);
+        var handlers = ReadError;
+        if (handlers is null)
+            return;
+
+        foreach (EventHandler<HidInputReadErrorEventArgs> handler in handlers.GetInvocationList())
+        {
+            try { handler(this, args); }
+            catch { /* A UI observer must never interfere with reader cleanup. */ }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            await StopCurrentSessionAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+            _lifecycleGate.Dispose();
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string fileName,
+        uint desiredAccess,
+        uint shareMode,
+        IntPtr securityAttributes,
+        uint creationDisposition,
+        uint flagsAndAttributes,
+        IntPtr templateFile);
+}
+
+public sealed class HidInputReportEventArgs(
+    long readOperations,
+    int bytesRead,
+    DateTimeOffset timestamp) : EventArgs
+{
+    public long ReadOperations { get; } = readOperations;
+    public int BytesRead { get; } = bytesRead;
+    public DateTimeOffset Timestamp { get; } = timestamp;
+}
+
+public sealed class HidInputReadErrorEventArgs(Exception exception) : EventArgs
+{
+    public Exception Exception { get; } = exception;
+}
