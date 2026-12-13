@@ -41,7 +41,7 @@ static class Program
     {
         var r=new byte[14]; r[0]=0x29;
         int dx=(-3)&0x3FF,dy=5; r[1]=(byte)dx;r[2]=(byte)dy;r[3]=(byte)(1|(((dx>>8)&3)<<2)|(((dy>>8)&3)<<4));
-        r[6]=200;r[7]=0x10;r[8]=0x10;r[13]=0x30;
+        r[6]=200;r[7]=0x00;r[8]=0x10;r[13]=0x30;
         if(!TouchReportParser.TryParse(MagicMouseModel.Generation1,r,0,out var f)) throw new Exception("MM1 report rejected.");
         Equal((short)-3,f!.DeltaX);Equal((short)5,f.DeltaY);Equal(200,f.Touches[0].X);Equal(-256,f.Touches[0].Y);
     }
