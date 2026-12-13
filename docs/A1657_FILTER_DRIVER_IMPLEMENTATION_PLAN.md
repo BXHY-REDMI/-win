@@ -82,3 +82,17 @@ The Microsoft sample code is reference material only; Magic Control will contain
 The prototype's private device interface GUID is `{8F2B47A1-6B30-4D2D-9C6A-4E2B5F3A0D71}`. User mode retrieves one queued report at a time using a read-access-only buffered IOCTL. When the 32-slot ring is full, the oldest report is discarded and the drop counter increments. The prototype does not yet include a companion application client or a waitable event; polling behavior and device-interface discoverability must be verified before integrating it into the production app.
 
 The prototype is deliberately unsigned. Its CI job compiles x64 only and uploads the SYS plus INF for inspection; it does not produce a trusted CAT, does not sign or install the driver, and does not imply that Windows will load it. Installation is explicitly out of scope until code review, static analysis, test-machine verification, rollback validation and Microsoft Hardware Dev Center signing are complete.
+
+## A1657 multitouch mode-switch evidence
+
+A public Linux HID implementation now provides device-specific protocol evidence for the Bluetooth Magic Mouse 2 (A1657):
+
+- Product match: Magic Mouse 2 / A1657, Bluetooth PID `0x0269`.
+- Feature report bytes: `F1 02 01` (report ID `0xF1`, payload `02 01`).
+- Report type/request: HID Feature Report / SET_REPORT.
+- Linux sends this request from its Magic Mouse driver and schedules a retry for Magic Mouse 2 after a transport `-EIO` response; its source comments explicitly note that some devices appear to switch mode despite returning an invalid-report response.
+- The Linux driver also re-sends the enable report after resume because the mouse can leave multitouch mode during resume.
+
+This replaces the earlier “protocol not evidenced” blocker: the mode-switch command is publicly documented in Linux source. It does not prove Windows `HidD_SetFeature` or the Windows lower-filter path will behave identically. Magic Control must issue it only for the exact A1657 collection, behind an explicit user setting/activation, with a bounded request timeout and confirmation based on receiving actual report `0x12` frames. An error response must not be silently reported as success. The command must never be sent to A1644 or unrelated Apple devices.
+
+Reference: https://github.com/torvalds/linux/blob/master/drivers/hid/hid-magicmouse.c
