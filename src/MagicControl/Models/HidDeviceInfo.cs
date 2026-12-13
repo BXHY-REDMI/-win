@@ -38,8 +38,8 @@ public sealed record HidDeviceInfo(
     }
 
     public string DisplayName =>
-        !string.IsNullOrWhiteSpace(ProductName) ? ProductName :
-        KnownModel ?? "Apple HID device";
+        KnownModel ??
+        (!string.IsNullOrWhiteSpace(ProductName) ? ProductName : "Apple HID device");
 
     public string DeviceType
     {
