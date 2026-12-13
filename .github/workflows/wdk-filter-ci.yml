@@ -71,9 +71,15 @@ jobs:
       - name: Verify driver outputs
         shell: pwsh
         run: |
-          $sys = "drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter.sys"
-          if (!(Test-Path $sys)) { throw "Missing driver binary: $sys" }
-          if ((Get-Item $sys).Length -lt 4096) { throw "Driver binary is unexpectedly small." }
+          $sysFiles = @(Get-ChildItem "drivers/MagicMouseFilter" -Recurse -Filter "MagicMouseFilter.sys" |
+            Where-Object { $_.FullName -notmatch "[\\/]obj[\\/]" })
+          if ($sysFiles.Count -ne 1) {
+            throw "Expected exactly one built MagicMouseFilter.sys, found $($sysFiles.Count)."
+          }
+          $sys = $sysFiles[0].FullName
+          if ($sysFiles[0].Length -lt 4096) { throw "Driver binary is unexpectedly small: $sys" }
+          "DRIVER_SYS_PATH=$sys" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Driver binary: $sys"
           Get-FileHash $sys -Algorithm SHA256 | Format-List
 
       - name: Upload unsigned development build
@@ -81,7 +87,7 @@ jobs:
         with:
           name: MagicControl-A1657-Filter-Unsigned-Development
           path: |
-            drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter.sys
+            ${{ env.DRIVER_SYS_PATH }}
             drivers/MagicMouseFilter/MagicMouseFilter.inf
           if-no-files-found: error
           retention-days: 14
