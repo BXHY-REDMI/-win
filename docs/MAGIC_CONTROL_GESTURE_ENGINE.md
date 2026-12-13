@@ -31,3 +31,7 @@ The recognizer keeps the original two-contact distance baseline independent from
 ## A1657 input diagnostics
 
 The HID reader exposes aggregate counters only: total reports read, A1657 reports decoded as touch frames, and reports rejected by the touch parser. It does not display, log, or persist raw report bytes. These counters can show whether the current driver is supplying the parser's expected report format, but a zero decode count does not distinguish an unsupported report descriptor from a missing multitouch-mode switch.
+
+## Action mapping separation
+
+Gesture recognition is now separated from Windows action planning. `GestureActionMapper` is a pure deterministic component that converts a gesture into keyboard-chord or wheel commands; `GestureActionExecutor` is the only component that calls Windows `SendInput`. The mapping has regression tests for virtual desktop switching, scroll direction and pinch zoom, including rejection of non-finite values. OS input injection remains opt-in and disabled by default.
