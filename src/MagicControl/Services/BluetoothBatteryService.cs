@@ -49,7 +49,6 @@ public sealed class BluetoothBatteryService
             SafeFileHandle? handle = null;
             FileStream? stream = null;
             var buffer = new byte[device.InputReportLength];
-            var deferredBufferClear = false;
             try
             {
                 handle = CreateFile(device.DevicePath, GenericRead,
@@ -109,6 +108,7 @@ public sealed class BluetoothBatteryService
             cancellationToken.ThrowIfCancellationRequested();
             SafeFileHandle? handle = null;
             var buffer = new byte[device.InputReportLength];
+            var deferredBufferClear = false;
             try
             {
                 handle = CreateFile(device.DevicePath, GenericRead,
