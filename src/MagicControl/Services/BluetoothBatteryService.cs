@@ -88,6 +88,77 @@ public sealed class BluetoothBatteryService
         return null;
     }
 
+    /// <summary>
+    /// Experimental, read-only Bluetooth GET_REPORT probe for Magic Mouse 2 (A1657).
+    /// Linux HID transport evidence identifies input report 0x90 with status byte 0x04
+    /// and capacity at byte offset 2. Windows transport behavior still requires
+    /// validation on a real A1657; unsupported collections simply return no value.
+    /// </summary>
+    public async Task<DeviceBatteryStatus?> TryReadMagicMouse2BatteryAsync(
+        IEnumerable<HidDeviceInfo> devices, CancellationToken cancellationToken = default)
+    {
+        var candidates = devices.Where(d =>
+            d.VendorId == 0x004C &&
+            d.ProductId == 0x0269 &&
+            d.UsagePage == 0xFF00 &&
+            d.InputReportLength is >= 3 and <= 64).ToArray();
+
+        foreach (var device in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            SafeFileHandle? handle = null;
+            var buffer = new byte[device.InputReportLength];
+            try
+            {
+                handle = CreateFile(device.DevicePath, GenericRead,
+                    FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting,
+                    0, IntPtr.Zero);
+                if (handle.IsInvalid)
+                    continue;
+
+                var activeHandle = handle;
+                var readTask = Task.Run(() =>
+                    HidD_GetInputReport(activeHandle, buffer, buffer.Length));
+
+                var timeoutTask = Task.Delay(BatteryReadTimeout, cancellationToken);
+                var completed = await Task.WhenAny(readTask, timeoutTask).ConfigureAwait(false);
+                if (completed != readTask)
+                {
+                    handle.Dispose();
+                    handle = null;
+                    _ = readTask.ContinueWith(_ => Array.Clear(buffer, 0, buffer.Length),
+                        CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    continue;
+                }
+
+                if (await readTask.ConfigureAwait(false) &&
+                    buffer[0] == 0x90 &&
+                    buffer[1] == 0x04 &&
+                    buffer[2] <= 100)
+                {
+                    return new DeviceBatteryStatus("Magic Mouse 2 (A1657)", buffer[2]);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or Win32Exception or ObjectDisposedException)
+            {
+                // Bluetooth GET_REPORT may not be implemented by the active Windows HID stack.
+            }
+            finally
+            {
+                Array.Clear(buffer, 0, buffer.Length);
+                handle?.Dispose();
+            }
+        }
+
+        return null;
+    }
+
     public IReadOnlyList<DeviceBatteryStatus> ReadAppleDeviceBatteries()
     {
         var lengthResult = CM_Get_Device_ID_List_SizeW(out var length, null, PresentOnly);
@@ -191,6 +262,11 @@ public sealed class BluetoothBatteryService
 
     private static bool TryLocate(string instanceId, out uint devInst) =>
         CM_Locate_DevNodeW(out devInst, instanceId, 0) == CrSuccess;
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool HidD_GetInputReport(
+        SafeFileHandle hidDeviceObject, [Out] byte[] reportBuffer, int reportBufferLength);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(
