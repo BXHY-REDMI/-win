@@ -199,30 +199,30 @@ static class Program
 
     static void A1657ModeReportIsStrictlyTargeted()
     {
-        var a1657VendorCollection = new HidDeviceInfo(
+        var a1657Collection = new HidDeviceInfo(
             "Magic Mouse 2", "Apple", 0x004C, 0x0269,
             @"\\?\hid#A1657-vendor", 0xFF00, 0x0001, 3, 0, 3);
 
         if (!MagicMouseModeService.TryBuildA1657MultitouchEnableReport(
-                a1657VendorCollection, out var report))
+                a1657Collection, out var report))
             throw new Exception("The exact A1657 Bluetooth vendor collection was not accepted.");
 
         if (!report.SequenceEqual(new byte[] { 0xF1, 0x02, 0x01 }))
             throw new Exception("The A1657 feature report bytes do not match the documented mode-switch request.");
 
-        var keyboard = a1657VendorCollection with { ProductId = 0x0267 };
+        var keyboard = a1657Collection with { ProductId = 0x0267 };
         if (MagicMouseModeService.TryBuildA1657MultitouchEnableReport(keyboard, out _))
             throw new Exception("The A1657 feature report was incorrectly allowed for A1644.");
 
-        var usbMouse = a1657VendorCollection with { VendorId = 0x05AC };
+        var usbMouse = a1657Collection with { VendorId = 0x05AC };
         if (MagicMouseModeService.TryBuildA1657MultitouchEnableReport(usbMouse, out _))
             throw new Exception("The Bluetooth-only A1657 command was allowed for a USB Apple device.");
 
-        var mouseCollection = a1657VendorCollection with { UsagePage = 0x01, Usage = 0x02 };
-        if (MagicMouseModeService.TryBuildA1657MultitouchEnableReport(mouseCollection, out _))
-            throw new Exception("The A1657 feature report was allowed on a non-vendor HID collection.");
+        var mouseCollection = a1657Collection with { UsagePage = 0x01, Usage = 0x02 };
+        if (!MagicMouseModeService.TryBuildA1657MultitouchEnableReport(mouseCollection, out _))
+            throw new Exception("The A1657 command was incorrectly restricted to one unverified top-level usage page.");
 
-        var wrongLength = a1657VendorCollection with { FeatureReportLength = 4 };
+        var wrongLength = a1657Collection with { FeatureReportLength = 4 };
         if (MagicMouseModeService.TryBuildA1657MultitouchEnableReport(wrongLength, out _))
             throw new Exception("The A1657 feature report was allowed on a mismatched report length.");
     }
