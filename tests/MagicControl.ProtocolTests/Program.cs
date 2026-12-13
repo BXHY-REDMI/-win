@@ -149,6 +149,12 @@ static class Program
         Equal((short)120, zoomIn[0].Delta);
         var zoomOut = GestureActionMapper.Map(new GestureEvent(GestureKind.PinchIn, 0, 0, -0.3, 1));
         Equal((short)-120, zoomOut[0].Delta);
+        try
+        {
+            _ = GestureActionMapper.Map(new GestureEvent(GestureKind.PinchOut, 0, 0, double.NaN, 1));
+            throw new Exception("Non-finite pinch scale was accepted by the action mapper.");
+        }
+        catch (ArgumentOutOfRangeException) { }
     }
     static void GestureActionsAreOptInByDefault()
     {
