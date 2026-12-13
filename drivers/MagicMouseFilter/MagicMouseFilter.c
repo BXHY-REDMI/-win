@@ -118,11 +118,16 @@ MagicEvtIoInternalDeviceControl(
 )
 {
     WDFDEVICE device = WdfIoQueueGetDevice(Queue);
+    NTSTATUS status;
 
     UNREFERENCED_PARAMETER(OutputBufferLength);
     UNREFERENCED_PARAMETER(InputBufferLength);
 
-    WdfRequestFormatRequestUsingCurrentType(Request);
+    status = WdfRequestFormatRequestUsingCurrentType(Request);
+    if (!NT_SUCCESS(status)) {
+        WdfRequestComplete(Request, status);
+        return;
+    }
 
     if (IoControlCode == IOCTL_HID_READ_REPORT) {
         WdfRequestSetCompletionRoutine(
