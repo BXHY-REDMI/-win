@@ -30,6 +30,7 @@ MagicMouseFilter.sys
 
 [Install.NT.Services]
 AddService=MagicMouseFilter,,ServiceInstall
+AddService=,2
 
 [Install.NT.Filters]
 AddFilter=MagicMouseFilter,,FilterInstall
