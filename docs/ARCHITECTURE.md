@@ -9,7 +9,7 @@
 - **Trackpad driver deployment**: fetches the upstream signed PTP package, validates its catalog and stages it for PnPUtil after explicit confirmation and UAC.
 - **Battery status**: reads Windows device battery properties where exposed; a separate experimental report path is restricted to the 2024 USB-C Magic Mouse PID 0x0323.
 - **Protocol decoding**: bounded clean-room Magic Mouse report parser and exact-A1657 user-mode processing bridge. The bridge only works if the active HID stack supplies report 0x12 touch frames; the existing Apple driver may not expose them.
-- **Interaction engine**: deterministic swipe, two-finger scroll and pinch recognition. OS action mapping, momentum and configurable per-device actions are not implemented.
+- **Interaction engine**: deterministic swipe, two-finger scroll and pinch recognition, plus an opt-in Windows SendInput action executor. The initial action map is fixed; a customizable per-gesture editor, momentum and per-device profiles are not implemented.
 - **Device maintenance (not implemented)**: per-device driver restart/reinstall, wake recovery and Bluetooth transport initialization.
 
 ## Safety and compatibility rules
