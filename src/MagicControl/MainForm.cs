@@ -644,14 +644,22 @@ public sealed class MainForm : Form
     private void InputReader_TouchFrameReceived(object? sender, MagicMouseTouchFrameEventArgs e)
     {
         if (IsDisposed || !IsHandleCreated) return;
-        _lastTouchText = $"decoded touch contacts: {e.Frame.Touches.Count(t => t.IsTouching)}";
+        var contactText = $"decoded touch contacts: {e.Frame.Touches.Count(t => t.IsTouching)}";
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                if (!IsDisposed) _lastTouchText = contactText;
+            }));
+        }
+        catch (InvalidOperationException) { }
     }
 
     private void InputReader_GestureRecognized(object? sender, MagicMouseGestureEventArgs e)
     {
         if (IsDisposed || !IsHandleCreated) return;
         var gesture = e.Gesture;
-        _lastGestureText = gesture.Kind switch
+        var gestureText = gesture.Kind switch
         {
             GestureKind.TwoFingerScroll => $"gesture: two-finger scroll ({gesture.DeltaX:0}, {gesture.DeltaY:0})",
             GestureKind.PinchIn or GestureKind.PinchOut => $"gesture: {gesture.Kind} ({gesture.ScaleDelta:P0})",
@@ -661,8 +669,9 @@ public sealed class MainForm : Form
         {
             BeginInvoke(new Action(() =>
             {
-                if (!IsDisposed)
-                    _diagnosticStatus.Text = $"A1657 touch gesture recognized · {_lastGestureText}";
+                if (IsDisposed) return;
+                _lastGestureText = gestureText;
+                _diagnosticStatus.Text = $"A1657 touch gesture recognized · {gestureText}";
             }));
         }
         catch (InvalidOperationException) { }
