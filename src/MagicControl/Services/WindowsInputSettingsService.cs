@@ -13,12 +13,15 @@ public sealed class WindowsInputSettingsService
     private const uint SpiSetWheelScrollChars = 0x006D;
     private const uint SpiGetMouseSpeed = 0x0070;
     private const uint SpiSetMouseSpeed = 0x0071;
+    private const uint SpiGetMouseButtonSwap = 0x0022;
+    private const uint SpiSetMouseButtonSwap = 0x0021;
     private const uint SpifUpdateIniFile = 0x0001;
     private const uint SpifSendChange = 0x0002;
 
     public int VerticalScrollLines => ReadSystemParameter(SpiGetWheelScrollLines, 3);
     public int HorizontalScrollCharacters => ReadSystemParameter(SpiGetWheelScrollChars, 3);
     public int PointerSpeed => ReadSystemParameter(SpiGetMouseSpeed, 10);
+    public bool AreMouseButtonsSwapped => ReadSystemParameter(SpiGetMouseButtonSwap, 0) != 0;
 
     public bool IsAppleWirelessMouseDriverInstalled
     {
@@ -73,6 +76,13 @@ public sealed class WindowsInputSettingsService
             throw new ArgumentOutOfRangeException(nameof(value));
         var speed = value;
         if (!SystemParametersInfoSetMouseSpeed(SpiSetMouseSpeed, 0, ref speed,
+                SpifUpdateIniFile | SpifSendChange))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    public void SetMouseButtonsSwapped(bool swapped)
+    {
+        if (!SystemParametersInfoWithNull(SpiSetMouseButtonSwap, swapped ? 1u : 0u, IntPtr.Zero,
                 SpifUpdateIniFile | SpifSendChange))
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
