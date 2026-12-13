@@ -6,15 +6,21 @@ namespace MagicControl;
 public sealed class MainForm : Form
 {
     private readonly HidDeviceDiscoveryService _discovery = new();
+    private readonly HidInputReportReader _inputReader = new();
     private readonly ListView _deviceList = new();
     private readonly Label _status = new();
+    private readonly Label _diagnosticStatus = new();
     private readonly Button _scanButton = new();
+    private readonly Button _startDiagnosticsButton = new();
+    private readonly Button _stopDiagnosticsButton = new();
+    private bool _diagnosticsRunning;
+    private bool _allowClose;
 
     public MainForm()
     {
         Text = "Magic Control";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(980, 620);
+        MinimumSize = new Size(980, 680);
         BackColor = Color.FromArgb(18, 20, 25);
         ForeColor = Color.FromArgb(238, 240, 244);
         Font = new Font("Segoe UI", 10F);
@@ -32,14 +38,17 @@ public sealed class MainForm : Form
         _status.Location = new Point(36, 78);
         _status.Text = "Ready. Connect an Apple device and scan.";
 
-        _scanButton.Text = "Scan devices";
-        _scanButton.Location = new Point(32, 116);
-        _scanButton.Size = new Size(150, 38);
-        _scanButton.FlatStyle = FlatStyle.Flat;
+        ConfigureButton(_scanButton, "Scan devices", new Point(32, 116), 150);
         _scanButton.BackColor = Color.FromArgb(48, 104, 190);
-        _scanButton.ForeColor = Color.White;
-        _scanButton.FlatAppearance.BorderSize = 0;
         _scanButton.Click += async (_, _) => await ScanDevicesAsync();
+
+        ConfigureButton(_startDiagnosticsButton, "Start input test", new Point(198, 116), 160);
+        _startDiagnosticsButton.Click += async (_, _) => await StartDiagnosticsAsync();
+
+        ConfigureButton(_stopDiagnosticsButton, "Stop", new Point(372, 116), 100);
+        _stopDiagnosticsButton.BackColor = Color.FromArgb(75, 79, 88);
+        _stopDiagnosticsButton.Enabled = false;
+        _stopDiagnosticsButton.Click += async (_, _) => await StopDiagnosticsAsync();
 
         _deviceList.Location = new Point(32, 174);
         _deviceList.Size = new Size(900, 350);
@@ -47,6 +56,7 @@ public sealed class MainForm : Form
         _deviceList.View = View.Details;
         _deviceList.FullRowSelect = true;
         _deviceList.GridLines = true;
+        _deviceList.MultiSelect = false;
         _deviceList.BackColor = Color.FromArgb(29, 33, 41);
         _deviceList.ForeColor = Color.FromArgb(238, 240, 244);
         _deviceList.Columns.Add("Device", 220);
@@ -54,31 +64,61 @@ public sealed class MainForm : Form
         _deviceList.Columns.Add("VID:PID", 100);
         _deviceList.Columns.Add("HID Usage", 160);
         _deviceList.Columns.Add("Report bytes (in/out/feature)", 220);
+        _deviceList.SelectedIndexChanged += (_, _) => UpdateDiagnosticButtons();
+
+        _diagnosticStatus.AutoSize = true;
+        _diagnosticStatus.ForeColor = Color.FromArgb(170, 190, 210);
+        _diagnosticStatus.Location = new Point(36, 540);
+        _diagnosticStatus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        _diagnosticStatus.Text = "Input test is idle. Select a mouse or trackpad collection to begin.";
 
         var note = new Label
         {
-            Text = "Discovery and descriptor metadata only. No input reports are read; gestures and battery support are not implemented.",
+            Text = "The input test counts read operations and byte lengths only. Raw reports are discarded; keyboard input is never captured.",
             AutoSize = true,
             ForeColor = Color.FromArgb(170, 178, 190),
-            Location = new Point(36, 540),
+            Location = new Point(36, 578),
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left
         };
 
         Controls.Add(title);
         Controls.Add(_status);
         Controls.Add(_scanButton);
+        Controls.Add(_startDiagnosticsButton);
+        Controls.Add(_stopDiagnosticsButton);
         Controls.Add(_deviceList);
+        Controls.Add(_diagnosticStatus);
         Controls.Add(note);
+
+        _inputReader.ReportRead += InputReader_ReportRead;
+        _inputReader.ReadError += InputReader_ReadError;
+        FormClosing += MainForm_FormClosing;
+    }
+
+    private static void ConfigureButton(Button button, string text, Point location, int width)
+    {
+        button.Text = text;
+        button.Location = location;
+        button.Size = new Size(width, 38);
+        button.FlatStyle = FlatStyle.Flat;
+        button.BackColor = Color.FromArgb(48, 104, 190);
+        button.ForeColor = Color.White;
+        button.FlatAppearance.BorderSize = 0;
     }
 
     private async Task ScanDevicesAsync()
     {
         _scanButton.Enabled = false;
+        _startDiagnosticsButton.Enabled = false;
         _status.Text = "Scanning Windows HID interfaces…";
         _deviceList.Items.Clear();
 
         try
         {
+            await _inputReader.StopAsync();
+            _diagnosticsRunning = false;
+            _stopDiagnosticsButton.Enabled = false;
+
             var devices = await Task.Run(_discovery.ScanAppleDevices);
             foreach (var device in devices)
                 AddDevice(device);
@@ -86,6 +126,7 @@ public sealed class MainForm : Form
             _status.Text = devices.Count == 0
                 ? "Scan complete. No Apple HID devices were found."
                 : $"Scan complete. Found {devices.Count} Apple HID interface(s).";
+            _diagnosticStatus.Text = "Input test is idle. Select a mouse or trackpad collection to begin.";
         }
         catch (Exception ex)
         {
@@ -94,7 +135,88 @@ public sealed class MainForm : Form
         finally
         {
             _scanButton.Enabled = true;
+            UpdateDiagnosticButtons();
         }
+    }
+
+    private async Task StartDiagnosticsAsync()
+    {
+        if (_deviceList.SelectedItems.Count == 0 ||
+            _deviceList.SelectedItems[0].Tag is not HidDeviceInfo device)
+            return;
+
+        _startDiagnosticsButton.Enabled = false;
+        _scanButton.Enabled = false;
+        _diagnosticStatus.Text = "Opening selected HID collection…";
+
+        try
+        {
+            await _inputReader.StartAsync(device);
+            _diagnosticsRunning = true;
+            _diagnosticStatus.Text = "Input test running. Move or touch the selected device.";
+            _stopDiagnosticsButton.Enabled = true;
+        }
+        catch (Exception ex)
+        {
+            _diagnosticsRunning = false;
+            _diagnosticStatus.Text = $"Input test could not start: {ex.Message}";
+            _stopDiagnosticsButton.Enabled = false;
+        }
+        finally
+        {
+            _scanButton.Enabled = true;
+            UpdateDiagnosticButtons();
+        }
+    }
+
+    private async Task StopDiagnosticsAsync()
+    {
+        _stopDiagnosticsButton.Enabled = false;
+        _diagnosticStatus.Text = "Stopping input test…";
+        await _inputReader.StopAsync();
+        _diagnosticsRunning = false;
+        _diagnosticStatus.Text = "Input test stopped. Raw reports were not stored.";
+        UpdateDiagnosticButtons();
+    }
+
+    private void InputReader_ReportRead(object? sender, HidInputReportEventArgs e)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+
+        BeginInvoke(() =>
+        {
+            if (!IsDisposed)
+                _diagnosticStatus.Text =
+                    $"Input test running · reads: {e.ReadOperations:N0} · latest read: {e.BytesRead} bytes · {e.Timestamp:HH:mm:ss}";
+        });
+    }
+
+    private void InputReader_ReadError(object? sender, HidInputReadErrorEventArgs e)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+
+        BeginInvoke(() =>
+        {
+            if (IsDisposed)
+                return;
+
+            _diagnosticsRunning = false;
+            _stopDiagnosticsButton.Enabled = false;
+            _diagnosticStatus.Text = $"Input read stopped: {e.Exception.Message}";
+            UpdateDiagnosticButtons();
+        });
+    }
+
+    private void UpdateDiagnosticButtons()
+    {
+        var selectedCanRead = _deviceList.SelectedItems.Count > 0 &&
+            _deviceList.SelectedItems[0].Tag is HidDeviceInfo device &&
+            device.SupportsInputDiagnostics;
+
+        _startDiagnosticsButton.Enabled = selectedCanRead && !_diagnosticsRunning;
+        _stopDiagnosticsButton.Enabled = _diagnosticsRunning;
     }
 
     private void AddDevice(HidDeviceInfo device)
@@ -106,5 +228,17 @@ public sealed class MainForm : Form
         item.SubItems.Add($"{device.InputReportLength}/{device.OutputReportLength}/{device.FeatureReportLength}");
         item.Tag = device;
         _deviceList.Items.Add(item);
+    }
+
+    private async void MainForm_FormClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (_allowClose)
+            return;
+
+        e.Cancel = true;
+        _allowClose = true;
+        Enabled = false;
+        await _inputReader.DisposeAsync();
+        Close();
     }
 }
