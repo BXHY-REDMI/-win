@@ -122,7 +122,6 @@ public sealed class MainForm : Form
             }
             catch (Exception ex)
             {
-                _startupMenuItem.CheckedChanged -= StartupMenuItem_CheckedChangedPlaceholder;
                 MessageBox.Show(this, ex.Message, "Startup setting failed",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 _startupMenuItem.Checked = StartupManager.IsEnabled();
@@ -151,9 +150,6 @@ public sealed class MainForm : Form
         _trayIcon.Visible = true;
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
     }
-
-    // Placeholder used only to keep the event handler declaration compile-time explicit.
-    private void StartupMenuItem_CheckedChangedPlaceholder(object? sender, EventArgs e) { }
 
     private void HideToTray()
     {
