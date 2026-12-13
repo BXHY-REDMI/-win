@@ -1,6 +1,7 @@
 #include <ntddk.h>
 #include <wdf.h>
 #include <hidclass.h>
+#include <hidport.h>
 #include <initguid.h>
 
 #define MAGIC_REPORT_MAX 256
