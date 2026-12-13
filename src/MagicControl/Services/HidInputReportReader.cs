@@ -30,6 +30,8 @@ public sealed class HidInputReportReader : IAsyncDisposable
     private bool _disposed;
     private MagicMouseTouchProcessor? _touchProcessor;
 
+    public bool IsUsingFilterCapture { get; private set; }
+
     public event EventHandler<HidInputReportEventArgs>? ReportRead;
     public event EventHandler<HidInputReadErrorEventArgs>? ReadError;
     public event EventHandler<MagicMouseTouchFrameEventArgs>? TouchFrameReceived;
@@ -91,9 +93,31 @@ public sealed class HidInputReportReader : IAsyncDisposable
             _touchProcessor = MagicMouseTouchProcessor.IsSupportedDevice(device)
                 ? new MagicMouseTouchProcessor(device)
                 : null;
+
+            MagicMouseFilterClient? filterClient = null;
+            if (_touchProcessor is not null)
+            {
+                filterClient = new MagicMouseFilterClient();
+                try
+                {
+                    if (!filterClient.TryOpen())
+                    {
+                        filterClient.Dispose();
+                        filterClient = null;
+                    }
+                }
+                catch
+                {
+                    filterClient.Dispose();
+                    filterClient = null;
+                }
+            }
+
+            IsUsingFilterCapture = filterClient?.IsOpen == true;
             _stream = stream;
             _cancellation = cancellation;
-            _readerTask = ReadLoopAsync(stream, device.InputReportLength, _touchProcessor, cancellation.Token);
+            _readerTask = ReadLoopAsync(
+                stream, device.InputReportLength, _touchProcessor, filterClient, cancellation.Token);
         }
         finally
         {
@@ -114,7 +138,12 @@ public sealed class HidInputReportReader : IAsyncDisposable
         }
     }
 
-    private async Task ReadLoopAsync(FileStream stream, int reportLength, MagicMouseTouchProcessor? touchProcessor, CancellationToken cancellationToken)
+    private async Task ReadLoopAsync(
+        FileStream stream,
+        int reportLength,
+        MagicMouseTouchProcessor? touchProcessor,
+        MagicMouseFilterClient? filterClient,
+        CancellationToken cancellationToken)
     {
         var buffer = new byte[reportLength];
         long readOperations = 0;
@@ -134,19 +163,64 @@ public sealed class HidInputReportReader : IAsyncDisposable
                 readOperations++;
                 try
                 {
-                    if (touchProcessor is not null && bytesRead == reportLength)
+                    if (touchProcessor is not null)
                     {
-                        if (touchProcessor.TryProcess(buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
-                            out var touchFrame, out var gesture))
+                        var capturedTouchReportSeen = false;
+
+                        // The filter captures the exact completed HID report before
+                        // HIDCLASS completes the read to this pump stream. Its copy
+                        // preserves the actual report length (including valid 8-byte
+                        // A1657 motion-only packets), while the direct read keeps the
+                        // HID request active and remains the safe fallback.
+                        if (filterClient?.IsOpen == true)
                         {
-                            touchReportsDecoded++;
-                            RaiseTouchFrame(touchFrame!);
-                            if (gesture is not null)
-                                RaiseGesture(gesture);
+                            while (filterClient.TryReadNextReport(out var captured) && captured is not null)
+                            {
+                                var capturedData = captured.Data;
+                                try
+                                {
+                                    if (captured.ReportId != 0x12)
+                                        continue;
+
+                                    capturedTouchReportSeen = true;
+                                    if (touchProcessor.TryProcess(
+                                        capturedData, DateTime.UtcNow.Ticks, out var capturedFrame, out var capturedGesture))
+                                    {
+                                        touchReportsDecoded++;
+                                        RaiseTouchFrame(capturedFrame!);
+                                        if (capturedGesture is not null)
+                                            RaiseGesture(capturedGesture);
+                                    }
+                                    else
+                                    {
+                                        touchReportsRejected++;
+                                    }
+                                }
+                                finally
+                                {
+                                    Array.Clear(capturedData, 0, capturedData.Length);
+                                }
+                            }
                         }
-                        else
+
+                        // If no kernel-filter touch copy was available, process the
+                        // direct HID read. This also supports systems without the
+                        // optional, Microsoft-signed filter package.
+                        if (!capturedTouchReportSeen && bytesRead == reportLength)
                         {
-                            touchReportsRejected++;
+                            if (touchProcessor.TryProcess(
+                                buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
+                                out var touchFrame, out var gesture))
+                            {
+                                touchReportsDecoded++;
+                                RaiseTouchFrame(touchFrame!);
+                                if (gesture is not null)
+                                    RaiseGesture(gesture);
+                            }
+                            else
+                            {
+                                touchReportsRejected++;
+                            }
                         }
                     }
                 }
@@ -178,6 +252,11 @@ public sealed class HidInputReportReader : IAsyncDisposable
         {
             RaiseReadError(ex);
         }
+        finally
+        {
+            filterClient?.Dispose();
+            IsUsingFilterCapture = false;
+        }
     }
 
     private async Task CleanupCompletedSessionAsync()
@@ -192,6 +271,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
         _readerTask = null;
         _touchProcessor?.Reset();
         _touchProcessor = null;
+        IsUsingFilterCapture = false;
         await Task.CompletedTask;
     }
 
@@ -229,6 +309,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
         _readerTask = null;
         _touchProcessor?.Reset();
         _touchProcessor = null;
+        IsUsingFilterCapture = false;
     }
 
     private void RaiseTouchFrame(TouchFrame frame)
