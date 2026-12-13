@@ -113,7 +113,6 @@ MagicEvtIoInternalDeviceControl(
 )
 {
     WDFDEVICE device = WdfIoQueueGetDevice(Queue);
-    NTSTATUS status;
 
     UNREFERENCED_PARAMETER(OutputBufferLength);
     UNREFERENCED_PARAMETER(InputBufferLength);
