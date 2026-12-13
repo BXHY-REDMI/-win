@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -87,7 +86,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
             var cancellation = new CancellationTokenSource();
             _stream = stream;
             _cancellation = cancellation;
-            _readerTask = ReadLoopAsync(stream, cancellation.Token);
+            _readerTask = ReadLoopAsync(stream, device.InputReportLength, cancellation.Token);
         }
         finally
         {
@@ -108,20 +107,17 @@ public sealed class HidInputReportReader : IAsyncDisposable
         }
     }
 
-    private async Task ReadLoopAsync(FileStream stream, CancellationToken cancellationToken)
+    private async Task ReadLoopAsync(FileStream stream, int reportLength, CancellationToken cancellationToken)
     {
-        var buffer = new byte[MaximumReportLength];
+        var buffer = new byte[reportLength];
         long readOperations = 0;
 
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var bytesRead = await stream.ReadAsync(
-                    buffer.AsMemory(0, Math.Min(buffer.Length, stream.ReadTimeout > 0
-                        ? buffer.Length
-                        : buffer.Length)),
-                    cancellationToken).ConfigureAwait(false);
+                var bytesRead = await stream.ReadAsync(buffer.AsMemory(), cancellationToken)
+                    .ConfigureAwait(false);
 
                 if (bytesRead <= 0)
                     break;
@@ -235,7 +231,6 @@ public sealed class HidInputReportReader : IAsyncDisposable
         finally
         {
             _lifecycleGate.Release();
-            _lifecycleGate.Dispose();
         }
     }
 
