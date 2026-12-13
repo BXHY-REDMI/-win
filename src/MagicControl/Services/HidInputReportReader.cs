@@ -108,7 +108,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
                 }
                 catch
                 {
-                    filterClient.Dispose();
+                    filterClient?.Dispose();
                     filterClient = null;
                 }
             }
