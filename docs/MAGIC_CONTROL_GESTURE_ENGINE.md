@@ -35,3 +35,12 @@ The HID reader exposes aggregate counters only: total reports read, A1657 report
 ## Action mapping separation
 
 Gesture recognition is now separated from Windows action planning. `GestureActionMapper` is a pure deterministic component that converts a gesture into keyboard-chord or wheel commands; `GestureActionExecutor` is the only component that calls Windows `SendInput`. The mapping has regression tests for virtual desktop switching, scroll direction and pinch zoom, including rejection of non-finite values. OS input injection remains opt-in and disabled by default.
+
+
+## Trackpad driver package security hardening
+
+The upstream Windows 11 AMD64 PTP package preparation path now validates the release asset URL against the expected GitHub repository and uses a bounded ZIP extractor rather than the convenience extraction API. The extractor rejects absolute/traversal paths, backslash/drive-qualified names, duplicate or case-colliding paths, symbolic-link entries, excessive entry counts, oversized expanded entries/totals and suspicious compression ratios. Extraction requires a fresh empty destination.
+
+The installer requires exactly one AMD64 `AmtPtpDevice.inf`, one catalog and one SYS in the same package directory. The elevated path accepts only that INF filename, rejects nested package directories, copies only bounded top-level package files into a protected staging directory, re-verifies the catalog after copying, and then delegates package-member validation to PnPUtil. Regression tests cover traversal rejection, case-collision rejection and valid package extraction.
+
+This hardening is covered by Windows CI; it does not constitute a real device installation test, nor does it replace PnP's signed-catalog validation.
