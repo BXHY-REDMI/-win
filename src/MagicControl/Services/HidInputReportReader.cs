@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using MagicControl.Models;
+using MagicControl.Protocol;
 
 namespace MagicControl.Services;
 
@@ -27,9 +28,12 @@ public sealed class HidInputReportReader : IAsyncDisposable
     private CancellationTokenSource? _cancellation;
     private Task? _readerTask;
     private bool _disposed;
+    private MagicMouseTouchProcessor? _touchProcessor;
 
     public event EventHandler<HidInputReportEventArgs>? ReportRead;
     public event EventHandler<HidInputReadErrorEventArgs>? ReadError;
+    public event EventHandler<MagicMouseTouchFrameEventArgs>? TouchFrameReceived;
+    public event EventHandler<MagicMouseGestureEventArgs>? GestureRecognized;
 
     public async Task StartAsync(HidDeviceInfo device, CancellationToken cancellationToken = default)
     {
@@ -84,9 +88,12 @@ public sealed class HidInputReportReader : IAsyncDisposable
             }
 
             var cancellation = new CancellationTokenSource();
+            _touchProcessor = MagicMouseTouchProcessor.IsSupportedDevice(device)
+                ? new MagicMouseTouchProcessor(device)
+                : null;
             _stream = stream;
             _cancellation = cancellation;
-            _readerTask = ReadLoopAsync(stream, device.InputReportLength, cancellation.Token);
+            _readerTask = ReadLoopAsync(stream, device.InputReportLength, _touchProcessor, cancellation.Token);
         }
         finally
         {
@@ -107,7 +114,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
         }
     }
 
-    private async Task ReadLoopAsync(FileStream stream, int reportLength, CancellationToken cancellationToken)
+    private async Task ReadLoopAsync(FileStream stream, int reportLength, MagicMouseTouchProcessor? touchProcessor, CancellationToken cancellationToken)
     {
         var buffer = new byte[reportLength];
         long readOperations = 0;
@@ -122,8 +129,16 @@ public sealed class HidInputReportReader : IAsyncDisposable
                 if (bytesRead <= 0)
                     break;
 
-                Array.Clear(buffer, 0, bytesRead);
                 readOperations++;
+                if (touchProcessor is not null && bytesRead == reportLength &&
+                    touchProcessor.TryProcess(buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
+                        out var touchFrame, out var gesture))
+                {
+                    RaiseTouchFrame(touchFrame!);
+                    if (gesture is not null)
+                        RaiseGesture(gesture);
+                }
+                Array.Clear(buffer, 0, bytesRead);
                 RaiseReportRead(new HidInputReportEventArgs(
                     readOperations,
                     bytesRead,
@@ -158,6 +173,8 @@ public sealed class HidInputReportReader : IAsyncDisposable
         _cancellation?.Dispose();
         _cancellation = null;
         _readerTask = null;
+        _touchProcessor?.Reset();
+        _touchProcessor = null;
         await Task.CompletedTask;
     }
 
@@ -193,6 +210,30 @@ public sealed class HidInputReportReader : IAsyncDisposable
         _stream = null;
         _cancellation = null;
         _readerTask = null;
+        _touchProcessor?.Reset();
+        _touchProcessor = null;
+    }
+
+    private void RaiseTouchFrame(TouchFrame frame)
+    {
+        var handlers = TouchFrameReceived;
+        if (handlers is null) return;
+        var args = new MagicMouseTouchFrameEventArgs(frame);
+        foreach (EventHandler<MagicMouseTouchFrameEventArgs> handler in handlers.GetInvocationList())
+        {
+            try { handler(this, args); } catch { }
+        }
+    }
+
+    private void RaiseGesture(GestureEvent gesture)
+    {
+        var handlers = GestureRecognized;
+        if (handlers is null) return;
+        var args = new MagicMouseGestureEventArgs(gesture);
+        foreach (EventHandler<MagicMouseGestureEventArgs> handler in handlers.GetInvocationList())
+        {
+            try { handler(this, args); } catch { }
+        }
     }
 
     private void RaiseReportRead(HidInputReportEventArgs args)
@@ -263,4 +304,15 @@ public sealed class HidInputReportEventArgs(
 public sealed class HidInputReadErrorEventArgs(Exception exception) : EventArgs
 {
     public Exception Exception { get; } = exception;
+}
+
+
+public sealed class MagicMouseTouchFrameEventArgs(TouchFrame frame) : EventArgs
+{
+    public TouchFrame Frame { get; } = frame;
+}
+
+public sealed class MagicMouseGestureEventArgs(GestureEvent gesture) : EventArgs
+{
+    public GestureEvent Gesture { get; } = gesture;
 }
