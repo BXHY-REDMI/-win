@@ -130,15 +130,21 @@ public sealed class HidInputReportReader : IAsyncDisposable
                     break;
 
                 readOperations++;
-                if (touchProcessor is not null && bytesRead == reportLength &&
-                    touchProcessor.TryProcess(buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
-                        out var touchFrame, out var gesture))
+                try
                 {
-                    RaiseTouchFrame(touchFrame!);
-                    if (gesture is not null)
-                        RaiseGesture(gesture);
+                    if (touchProcessor is not null && bytesRead == reportLength &&
+                        touchProcessor.TryProcess(buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
+                            out var touchFrame, out var gesture))
+                    {
+                        RaiseTouchFrame(touchFrame!);
+                        if (gesture is not null)
+                            RaiseGesture(gesture);
+                    }
                 }
-                Array.Clear(buffer, 0, bytesRead);
+                finally
+                {
+                    Array.Clear(buffer, 0, bytesRead);
+                }
                 RaiseReportRead(new HidInputReportEventArgs(
                     readOperations,
                     bytesRead,
