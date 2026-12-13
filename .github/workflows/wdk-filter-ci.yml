@@ -56,36 +56,10 @@ jobs:
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
 
-      - name: Inspect WDK and Visual Studio toolset files
-        shell: pwsh
-        run: |
-          $wdk = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231"
-          Write-Host "WDK build integration files:"
-          Get-ChildItem $wdk -Recurse -File |
-            Where-Object { $_.Name -match "^WindowsDriver.*\.(props|targets)$" } |
-            Select-Object -ExpandProperty FullName
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
-          $vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
-          Write-Host "Visual Studio: $vs"
-          $vc = Join-Path $vs "MSBuild/Microsoft/VC/v180"
-          Write-Host "Available x64 toolsets:"
-          Get-ChildItem (Join-Path $vc "Platforms/x64/PlatformToolsets") -Directory |
-            Select-Object -ExpandProperty Name
-          $toolset = Join-Path $vc "Platforms/x64/PlatformToolsets/WindowsKernelModeDriver10.0"
-          Write-Host "WindowsKernelModeDriver10.0 Toolset.props:"
-          Get-Content (Join-Path $toolset "Toolset.props")
-          Write-Host "WindowsKernelModeDriver10.0 Toolset.targets:"
-          Get-Content (Join-Path $toolset "Toolset.targets")
-
       - name: Build x64 KMDF filter (unsigned development output)
         shell: pwsh
         run: |
-          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:normal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
-          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /nologo /p:Configuration=Release /p:Platform=x64 -getProperty:Configuration,Platform,TargetExt,TargetPath,OutDir,ConfigurationType,PlatformToolset,DriverType
-          Write-Host "Generated driver and object files:"
-          Get-ChildItem . -Recurse -File |
-            Where-Object { $_.Extension -in ".sys", ".obj", ".lib" -and $_.FullName -notmatch "[\\/]packages[\\/]" } |
-            Select-Object -ExpandProperty FullName
+          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
 
       - name: Validate INF with the WDK InfVerif tool
         shell: pwsh
@@ -99,23 +73,23 @@ jobs:
       - name: Verify driver outputs
         shell: pwsh
         run: |
-          $sysFiles = @(Get-ChildItem "drivers/MagicMouseFilter" -Recurse -Filter "MagicMouseFilter.sys" |
-            Where-Object { $_.FullName -notmatch "[\\/]obj[\\/]" })
-          if ($sysFiles.Count -ne 1) {
-            throw "Expected exactly one built MagicMouseFilter.sys, found $($sysFiles.Count)."
+          $package = "drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter"
+          $sys = Join-Path $package "MagicMouseFilter.sys"
+          $inf = Join-Path $package "MagicMouseFilter.inf"
+          $cat = Join-Path $package "magicmousefilter.cat"
+          foreach ($file in @($sys, $inf, $cat)) {
+            if (!(Test-Path $file)) { throw "Missing driver package output: $file" }
           }
-          $sys = $sysFiles[0].FullName
-          if ($sysFiles[0].Length -lt 4096) { throw "Driver binary is unexpectedly small: $sys" }
-          "DRIVER_SYS_PATH=$sys" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Driver binary: $sys"
-          Get-FileHash $sys -Algorithm SHA256 | Format-List
+          if ((Get-Item $sys).Length -lt 4096) { throw "Driver binary is unexpectedly small: $sys" }
+          Get-FileHash $sys,$inf,$cat -Algorithm SHA256 | Format-List
 
       - name: Upload unsigned development build
         uses: actions/upload-artifact@v4
         with:
           name: MagicControl-A1657-Filter-Unsigned-Development
           path: |
-            ${{ env.DRIVER_SYS_PATH }}
-            drivers/MagicMouseFilter/MagicMouseFilter.inf
+            drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter/MagicMouseFilter.sys
+            drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter/MagicMouseFilter.inf
+            drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter/magicmousefilter.cat
           if-no-files-found: error
           retention-days: 14
