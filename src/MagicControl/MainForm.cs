@@ -26,6 +26,8 @@ public sealed class MainForm : Form
     private readonly Button _stopDiagnosticsButton = new();
     private readonly NumericUpDown _verticalScrollLines = new();
     private readonly NumericUpDown _horizontalScrollLines = new();
+    private readonly NumericUpDown _pointerSpeed = new();
+    private readonly CheckBox _swapMouseButtons = new();
     private readonly CheckBox _twoButtonClick = new();
     private readonly Button _applyMouseSettings = new();
     private readonly Button _mouseDriverGuideButton = new();
@@ -50,7 +52,7 @@ public sealed class MainForm : Form
         Text = "Magic Control";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1060, 800);
-        ClientSize = new Size(1100, 840);
+        ClientSize = new Size(1100, 900);
         BackColor = Color.FromArgb(18, 20, 25);
         ForeColor = Color.FromArgb(238, 240, 244);
         Font = new Font("Segoe UI", 9.5F);
@@ -92,7 +94,7 @@ public sealed class MainForm : Form
         _deviceList.Columns.Add("Report bytes (in/out/feature)", 260);
         _deviceList.SelectedIndexChanged += (_, _) => UpdateDiagnosticButtons();
 
-        var mouseGroup = CreateGroup("Magic Mouse", new Point(28, 414), new Size(500, 168));
+        var mouseGroup = CreateGroup("Magic Mouse", new Point(28, 414), new Size(500, 208));
         _mouseDriverStatus.AutoSize = true;
         _mouseDriverStatus.Location = new Point(16, 28);
         _mouseDriverStatus.MaximumSize = new Size(460, 0);
@@ -116,7 +118,16 @@ public sealed class MainForm : Form
         ConfigureButton(_applyMouseSettings, "Apply mouse settings", new Point(330, 100), 150);
         mouseGroup.Controls.Add(_applyMouseSettings);
         _applyMouseSettings.Click += (_, _) => ApplyMouseSettings();
-        ConfigureButton(_mouseDriverGuideButton, "Open Windows mouse settings", new Point(16, 132), 190);
+        AddLabel(mouseGroup, "Pointer speed", new Point(16, 140));
+        ConfigureNumeric(_pointerSpeed, new Point(160, 136), 1, 20);
+        _pointerSpeed.Value = Math.Clamp(_inputSettings.PointerSpeed, 1, 20);
+        mouseGroup.Controls.Add(_pointerSpeed);
+        _swapMouseButtons.Text = "Swap left/right buttons (all mice)";
+        _swapMouseButtons.AutoSize = true;
+        _swapMouseButtons.Location = new Point(260, 140);
+        _swapMouseButtons.Checked = _inputSettings.AreMouseButtonsSwapped;
+        mouseGroup.Controls.Add(_swapMouseButtons);
+        ConfigureButton(_mouseDriverGuideButton, "Open Windows mouse settings", new Point(16, 172), 190);
         mouseGroup.Controls.Add(_mouseDriverGuideButton);
         _mouseDriverGuideButton.Click += (_, _) => OpenExternal("ms-settings:mouse");
 
@@ -132,7 +143,7 @@ public sealed class MainForm : Form
         trackpadGroup.Controls.Add(_trackpadDriverButton);
         _trackpadDriverButton.Click += async (_, _) => await InstallTrackpadDriverAsync();
 
-        var keyboardGroup = CreateGroup("Magic Keyboard", new Point(28, 596), new Size(500, 150));
+        var keyboardGroup = CreateGroup("Magic Keyboard", new Point(28, 638), new Size(500, 150));
         AddLabel(keyboardGroup, "Apple modifier layout: swaps Command/Option behavior (Win/Alt).", new Point(16, 28));
         AddLabel(keyboardGroup, "Windows applies this to ALL keyboards; sign out or restart afterward.", new Point(16, 52));
         ConfigureButton(_applyKeyboardLayout, "Apply Apple modifier layout", new Point(16, 92), 220);
@@ -142,7 +153,7 @@ public sealed class MainForm : Form
         _applyKeyboardLayout.Click += async (_, _) => await ApplyKeyboardLayoutAsync();
         _restoreKeyboardLayout.Click += async (_, _) => await RestoreKeyboardLayoutAsync();
 
-        var batteryGroup = CreateGroup("Battery", new Point(548, 596), new Size(520, 150));
+        var batteryGroup = CreateGroup("Battery", new Point(548, 638), new Size(520, 150));
         _batteryStatus.AutoSize = true;
         _batteryStatus.MaximumSize = new Size(480, 0);
         _batteryStatus.Location = new Point(16, 28);
@@ -151,7 +162,7 @@ public sealed class MainForm : Form
 
         _diagnosticStatus.AutoSize = true;
         _diagnosticStatus.ForeColor = Color.FromArgb(170, 190, 210);
-        _diagnosticStatus.Location = new Point(32, 770);
+        _diagnosticStatus.Location = new Point(32, 820);
         _diagnosticStatus.Text = "Input test is idle. Select a mouse or trackpad collection to begin.";
 
         Controls.Add(title);
@@ -318,11 +329,13 @@ public sealed class MainForm : Form
         {
             _inputSettings.SetVerticalScrollLines((int)_verticalScrollLines.Value);
             _inputSettings.SetHorizontalScrollCharacters((int)_horizontalScrollLines.Value);
+            _inputSettings.SetPointerSpeed((int)_pointerSpeed.Value);
+            _inputSettings.SetMouseButtonsSwapped(_swapMouseButtons.Checked);
             if (_inputSettings.IsAppleWirelessMouseDriverInstalled)
                 _inputSettings.SetAppleTwoButtonClick(_twoButtonClick.Checked);
 
             MessageBox.Show(this,
-                "Windows scroll speed was updated. Scroll speed is a Windows-wide setting. Apple two-button click is stored in the Boot Camp driver preferences. Multi-finger gesture data is not exposed by the current Apple filter driver.",
+                "Windows scroll speed, pointer speed and left/right button order were updated. These Windows settings affect all mice on this PC. Apple two-button click is stored in the Boot Camp driver preferences. Raw multi-finger gesture data is not exposed by the current Apple filter driver.",
                 "Mouse settings applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();
         }
