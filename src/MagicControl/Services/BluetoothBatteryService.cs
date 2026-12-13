@@ -102,11 +102,12 @@ public sealed class BluetoothBatteryService
         var results = new List<DeviceBatteryStatus>();
         foreach (var instanceId in buffer.ToString().Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!LooksLikeAppleMagicDevice(instanceId))
-                continue;
-
             var name = ReadStringProperty(instanceId, FriendlyNamePropertyGuid, 14)
                 ?? InferName(instanceId);
+
+            if (!LooksLikeAppleMagicDevice(instanceId) &&
+                (name is null || !name.Contains("Magic", StringComparison.OrdinalIgnoreCase)))
+                continue;
             if (string.IsNullOrWhiteSpace(name) ||
                 !(name.Contains("Magic Mouse", StringComparison.OrdinalIgnoreCase) ||
                   name.Contains("Magic Trackpad", StringComparison.OrdinalIgnoreCase) ||
