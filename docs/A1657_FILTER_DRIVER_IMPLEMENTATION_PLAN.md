@@ -12,7 +12,7 @@ The desktop app now has a model-gated in-memory path:
 
 HID collection read -> A1657 identity gate -> report 0x12 parser -> contact tracker / gesture engine -> diagnostic UI.
 
-It only works when the active HID stack actually returns complete report 0x12 touch frames. Ordinary mouse reports from the existing Apple/Microsoft stack do not contain the full contact surface. The current parser and synthetic tests prove software behavior, not that the Bluetooth device is switched into or delivering multitouch mode.
+The reader now supports both the direct HID read path and the optional filter's captured-report queue. When the filter interface is available, the HID read keeps the device's input requests flowing and the app consumes the exact-length report copy from the filter; otherwise it falls back to the direct read bytes. Both paths feed the same strict parser. Ordinary mouse reports from the existing Apple/Microsoft stack do not contain the full contact surface. The current parser and synthetic tests prove software behavior, not that the Bluetooth device is switched into or delivering multitouch mode.
 
 ## Driver architecture to implement
 
@@ -55,7 +55,7 @@ The user-mode parser/gesture pipeline is CI-compiled. An initial clean-room x64 
 
 - It registers a declarative, device-specific lower filter for the exact A1657 Bluetooth Classic hardware ID above. It does not match A1644 or other Apple devices.
 - It forwards HID internal IOCTLs unchanged. For `IOCTL_HID_READ_REPORT`, it observes only successfully completed, length-bounded reports and retains report IDs `0x12` and `0x90`.
-- It uses a bounded 32-entry nonpaged ring, caps captured reports at 256 bytes, counts overflow drops, and exposes a read-only user-mode device interface. No report bytes are written to logs or persistent storage.
+- It uses a bounded 32-entry nonpaged ring, caps captured reports at 256 bytes, counts overflow drops, and exposes a read-only user-mode device interface. The desktop reader now opens that interface opportunistically for A1657, drains captured reports while a normal HID read keeps input requests active, and falls back to direct HID bytes when the optional interface is unavailable. Captured copies preserve the actual report length. No report bytes are written to logs or persistent storage.
 - It does not issue Feature Report writes, alter descriptors, fabricate contacts, or change the existing Apple function driver.
 - The companion WDK workflow uses the Microsoft-supported `windows-2025-vs2026` runner and pins WDK/SDK NuGet packages to 10.0.28000.3231. It deliberately disables driver signing and labels any output unsigned development material.
 
@@ -79,7 +79,7 @@ The Microsoft sample code is reference material only; Magic Control will contain
 
 ## Prototype implementation notes
 
-The prototype's private device interface GUID is `{8F2B47A1-6B30-4D2D-9C6A-4E2B5F3A0D71}`. User mode retrieves one queued report at a time using a read-access-only buffered IOCTL. When the 32-slot ring is full, the oldest report is discarded and the drop counter increments. A companion read-only .NET client now enumerates the private interface, opens it with read access only, and polls one queued packet at a time. Packet parsing is covered by regression tests. The interface discoverability, polling behavior, access control and removal/reconnect behavior still require runtime verification on a disposable Windows test system and a real A1657.
+The prototype's private device interface GUID is `{8F2B47A1-6B30-4D2D-9C6A-4E2B5F3A0D71}`. User mode retrieves one queued report at a time using a read-access-only buffered IOCTL. When the 32-slot ring is full, the oldest report is discarded and the drop counter increments. A companion read-only .NET client enumerates the private interface, opens it with read access only, and polls queued packets. The A1657 diagnostic reader now uses those exact-length captured copies when the interface is available, while a normal HID read remains active to drive the HID stack; it falls back to direct HID reads when the filter is absent. Packet parsing is covered by regression tests. The interface discoverability, polling behavior, access control and removal/reconnect behavior still require runtime verification on a disposable Windows test system and a real A1657.
 
 The prototype is deliberately unsigned. Its CI job compiles x64, validates the INF with the x64 InfVerif tool, generates an unsigned catalog, and uploads the SYS/INF/CAT package for inspection. It does not sign or install the driver and does not imply that Windows will load it. Installation is explicitly out of scope until code review, static analysis, disposable test-machine verification, rollback validation and Microsoft Hardware Dev Center signing are complete.
 
@@ -87,7 +87,8 @@ The prototype is deliberately unsigned. Its CI job compiles x64, validates the I
 
 A public Linux HID implementation now provides device-specific protocol evidence for the Bluetooth Magic Mouse 2 (A1657):
 
-- Product match: Magic Mouse 2 / A1657, Bluetooth PID `0x0269`.
+- Product match: Magic Mouse 2 / A1657, Bluetooth VID/PID `0x004C:0x0269`.
+- Input report `0x12` size is documented as either exactly 8 bytes (motion/buttons, no touch blocks) or `14 + 8*N` bytes for N touch blocks. The parser now accepts the 8-byte form, validates the longer form's 8-byte contact alignment, and rejects lengths 9–13.
 - Feature report bytes: `F1 02 01` (report ID `0xF1`, payload `02 01`).
 - Report type/request: HID Feature Report / SET_REPORT.
 - Linux sends this request from its Magic Mouse driver and schedules a retry for Magic Mouse 2 after a transport `-EIO` response; its source comments explicitly note that some devices appear to switch mode despite returning an invalid-report response.
