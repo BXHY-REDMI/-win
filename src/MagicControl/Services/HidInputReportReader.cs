@@ -174,32 +174,44 @@ public sealed class HidInputReportReader : IAsyncDisposable
                         // HID request active and remains the safe fallback.
                         if (filterClient?.IsOpen == true)
                         {
-                            while (filterClient.TryReadNextReport(out var captured) && captured is not null)
+                            try
                             {
-                                var capturedData = captured.Data;
-                                try
+                                while (filterClient.TryReadNextReport(out var captured) && captured is not null)
                                 {
-                                    if (captured.ReportId != 0x12)
-                                        continue;
+                                    var capturedData = captured.Data;
+                                    try
+                                    {
+                                        if (captured.ReportId != 0x12)
+                                            continue;
 
-                                    capturedTouchReportSeen = true;
-                                    if (touchProcessor.TryProcess(
-                                        capturedData, DateTime.UtcNow.Ticks, out var capturedFrame, out var capturedGesture))
-                                    {
-                                        touchReportsDecoded++;
-                                        RaiseTouchFrame(capturedFrame!);
-                                        if (capturedGesture is not null)
-                                            RaiseGesture(capturedGesture);
+                                        capturedTouchReportSeen = true;
+                                        if (touchProcessor.TryProcess(
+                                            capturedData, DateTime.UtcNow.Ticks, out var capturedFrame, out var capturedGesture))
+                                        {
+                                            touchReportsDecoded++;
+                                            RaiseTouchFrame(capturedFrame!);
+                                            if (capturedGesture is not null)
+                                                RaiseGesture(capturedGesture);
+                                        }
+                                        else
+                                        {
+                                            touchReportsRejected++;
+                                        }
                                     }
-                                    else
+                                    finally
                                     {
-                                        touchReportsRejected++;
+                                        Array.Clear(capturedData, 0, capturedData.Length);
                                     }
                                 }
-                                finally
-                                {
-                                    Array.Clear(capturedData, 0, capturedData.Length);
-                                }
+                            }
+                            catch (Exception ex) when (
+                                ex is Win32Exception or InvalidDataException or ObjectDisposedException)
+                            {
+                                // A removed or malformed optional filter must not
+                                // break the ordinary HID input path.
+                                filterClient.Dispose();
+                                filterClient = null;
+                                IsUsingFilterCapture = false;
                             }
                         }
 
