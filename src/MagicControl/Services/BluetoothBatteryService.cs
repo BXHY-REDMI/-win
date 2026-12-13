@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace MagicControl.Services;
 
@@ -18,6 +20,72 @@ public sealed class BluetoothBatteryService
     private const uint PropertyTypeString = 0x00000012;
     private const int CrSuccess = 0;
     private const int CrBufferSmall = 0x1A;
+    private const uint GenericRead = 0x80000000;
+    private const uint FileShareRead = 0x00000001;
+    private const uint FileShareWrite = 0x00000002;
+    private const uint OpenExisting = 3;
+    private const uint FileFlagOverlapped = 0x40000000;
+    private static readonly TimeSpan BatteryReadTimeout = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Reads the known 2024 Magic Mouse battery input collection only.
+    /// Report 0x90 has status at offset 1 and percentage at offset 2.
+    /// All report bytes are discarded immediately after extracting the percentage.
+    /// </summary>
+    public async Task<DeviceBatteryStatus?> TryReadMagicMouse2024BatteryAsync(
+        IEnumerable<HidDeviceInfo> devices, CancellationToken cancellationToken = default)
+    {
+        var candidates = devices.Where(d =>
+            (d.VendorId is 0x05AC or 0x004C) &&
+            d.ProductId == 0x0323 &&
+            d.UsagePage == 0xFF00 &&
+            d.Usage == 0x0014 &&
+            d.InputReportLength is >= 3 and <= 64).ToArray();
+
+        foreach (var device in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            SafeFileHandle? handle = null;
+            FileStream? stream = null;
+            var buffer = new byte[device.InputReportLength];
+            try
+            {
+                handle = CreateFile(device.DevicePath, GenericRead,
+                    FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting,
+                    FileFlagOverlapped, IntPtr.Zero);
+                if (handle.IsInvalid)
+                    continue;
+
+                stream = new FileStream(handle, FileAccess.Read, bufferSize: buffer.Length, isAsync: true);
+                handle = null;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(BatteryReadTimeout);
+                var bytesRead = await stream.ReadAsync(buffer.AsMemory(), timeout.Token).ConfigureAwait(false);
+                if (bytesRead >= 3 && buffer[0] == 0x90 && buffer[2] <= 100)
+                    return new DeviceBatteryStatus("Magic Mouse USB-C (2024)", buffer[2], device.DevicePath);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // No battery report arrived during this short probe window.
+            }
+            catch (IOException)
+            {
+                // The collection may be unavailable in the current transport/driver mode.
+            }
+            catch (Win32Exception)
+            {
+                // Device access is unavailable for this collection.
+            }
+            finally
+            {
+                Array.Clear(buffer, 0, buffer.Length);
+                stream?.Dispose();
+                handle?.Dispose();
+            }
+        }
+
+        return null;
+    }
 
     public IReadOnlyList<DeviceBatteryStatus> ReadAppleDeviceBatteries()
     {
@@ -121,6 +189,12 @@ public sealed class BluetoothBatteryService
 
     private static bool TryLocate(string instanceId, out uint devInst) =>
         CM_Locate_DevNodeW(out devInst, instanceId, 0) == CrSuccess;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string fileName, uint desiredAccess, uint shareMode,
+        IntPtr securityAttributes, uint creationDisposition,
+        uint flagsAndAttributes, IntPtr templateFile);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DevPropKey
