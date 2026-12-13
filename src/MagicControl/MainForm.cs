@@ -27,6 +27,8 @@ public sealed class MainForm : Form
     private readonly NumericUpDown _horizontalScrollLines = new();
     private readonly CheckBox _twoButtonClick = new();
     private readonly Button _applyMouseSettings = new();
+    private readonly Button _mouseDriverGuideButton = new();
+    private readonly Button _trackpadDriverButton = new();
     private readonly Button _openTouchpadSettings = new();
     private readonly Button _applyKeyboardLayout = new();
     private readonly Button _restoreKeyboardLayout = new();
@@ -113,6 +115,9 @@ public sealed class MainForm : Form
         ConfigureButton(_applyMouseSettings, "Apply mouse settings", new Point(330, 100), 150);
         mouseGroup.Controls.Add(_applyMouseSettings);
         _applyMouseSettings.Click += (_, _) => ApplyMouseSettings();
+        ConfigureButton(_mouseDriverGuideButton, "Mouse driver guide", new Point(16, 132), 170);
+        mouseGroup.Controls.Add(_mouseDriverGuideButton);
+        _mouseDriverGuideButton.Click += (_, _) => OpenExternal("https://github.com/lortiz5122/magic-mouse-windows-settings");
 
         var trackpadGroup = CreateGroup("Magic Trackpad", new Point(548, 414), new Size(520, 168));
         _trackpadDriverStatus.AutoSize = true;
@@ -122,6 +127,9 @@ public sealed class MainForm : Form
         ConfigureButton(_openTouchpadSettings, "Configure Windows gestures", new Point(16, 100), 220);
         trackpadGroup.Controls.Add(_openTouchpadSettings);
         _openTouchpadSettings.Click += (_, _) => WindowsInputSettingsService.OpenTouchpadSettings();
+        ConfigureButton(_trackpadDriverButton, "Get signed PTP driver", new Point(250, 100), 220);
+        trackpadGroup.Controls.Add(_trackpadDriverButton);
+        _trackpadDriverButton.Click += (_, _) => OpenExternal("https://github.com/vitoplantamura/MagicTrackpad2ForWindows/releases");
 
         var keyboardGroup = CreateGroup("Magic Keyboard", new Point(28, 596), new Size(500, 150));
         AddLabel(keyboardGroup, "Apple modifier layout: swaps Command/Option behavior (Win/Alt).", new Point(16, 28));
@@ -375,6 +383,19 @@ public sealed class MainForm : Form
         }
     }
 
+    private static void OpenExternal(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Unable to open web page",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
     private void HideToTray()
     {
         Hide();
@@ -452,10 +473,21 @@ public sealed class MainForm : Form
 
         try
         {
-            var batteries = await Task.Run(_batteryService.ReadAppleDeviceBatteries);
+            var batteries = (await Task.Run(_batteryService.ReadAppleDeviceBatteries)).ToList();
+            var hidDevices = _deviceList.Items.Cast<ListViewItem>()
+                .Select(item => item.Tag)
+                .OfType<HidDeviceInfo>()
+                .ToArray();
+
+            var mouseBattery = await _batteryService.TryReadMagicMouse2024BatteryAsync(hidDevices);
+            if (mouseBattery is not null)
+                batteries.Add(mouseBattery);
+
             _batteryStatus.Text = batteries.Count == 0
-                ? "No percentage is currently exposed by Windows for the detected Apple devices. Battery reporting depends on the connected transport and driver."
-                : string.Join(Environment.NewLine, batteries.Select(x => $"{x.DeviceName}: {x.Percentage}%"));
+                ? "No battery percentage is currently exposed by Windows. Direct HID battery reading is characterised only for Magic Mouse USB-C (2024, PID 0323) when its battery collection is visible."
+                : string.Join(Environment.NewLine, batteries
+                    .GroupBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
+                    .Select(x => $"{x.First().DeviceName}: {x.First().Percentage}%"));
         }
         catch (Exception ex)
         {
