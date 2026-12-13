@@ -60,7 +60,7 @@ jobs:
           $wdk = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231"
           Write-Host "WDK build integration files:"
           Get-ChildItem $wdk -Recurse -File |
-            Where-Object { $_.Name -match "^WindowsDriver.*\\.(props|targets)$" } |
+            Where-Object { $_.Name -match "^WindowsDriver.*\.(props|targets)$" } |
             Select-Object -ExpandProperty FullName
           $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
           $vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
@@ -73,7 +73,12 @@ jobs:
       - name: Build x64 KMDF filter (unsigned development output)
         shell: pwsh
         run: |
-          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
+          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:normal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
+          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /nologo -getProperty:TargetExt,TargetPath,OutDir,ConfigurationType,PlatformToolset,DriverType
+          Write-Host "Generated driver and object files:"
+          Get-ChildItem . -Recurse -File |
+            Where-Object { $_.Extension -in ".sys", ".obj", ".lib" -and $_.FullName -notmatch "[\\/]packages[\\/]" } |
+            Select-Object -ExpandProperty FullName
 
       - name: Validate INF with the WDK InfVerif tool
         shell: pwsh
