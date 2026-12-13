@@ -374,7 +374,7 @@ public sealed class MainForm : Form
         }
 
         var answer = MessageBox.Show(this,
-            "Send the documented A1657 Bluetooth feature report F1 02 01 to the matching vendor HID collection? This is an explicit, one-shot device command. It does not install or replace a driver. Windows accepting the request does not prove multi-touch mode is active; an A1657 input report with ID 0x12 must be observed afterward. Continue?",
+            "Send the documented A1657 Bluetooth feature report F1 02 01 to the matching A1657 HID collection? This is an explicit, one-shot device command. It does not install or replace a driver. Windows accepting the request does not prove multi-touch mode is active; an A1657 input report with ID 0x12 must be observed afterward. Continue?",
             "Enable A1657 multi-touch mode", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (answer != DialogResult.Yes)
             return;
