@@ -9,9 +9,11 @@ A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Ma
 - Apple vendor identification (VID 0x05AC).
 - HID top-level usage and input/output/feature report length inspection.
 - Explicit device scan UI.
+- Opt-in asynchronous input-read diagnostics for mouse and trackpad HID collections; keyboard collections remain unopened.
+- Diagnostic UI reports read counts and byte lengths only; raw input reports are discarded.
 - Windows x64 GitHub Actions build and downloadable build artifact.
 
-The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. No input reports are read, no Feature Reports are sent, and no raw report data is persisted.
+The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. Input reports are read only after the user explicitly starts diagnostics for an eligible mouse or trackpad collection; raw report bytes are immediately discarded. No Feature Reports are sent and no raw report data is persisted.
 
 ## Project direction
 
@@ -24,11 +26,12 @@ The current discovery layer reports HID collections, not guaranteed physical-dev
 
 ## Planned milestones
 
-1. Device discovery and descriptor diagnostics.
-2. Real-device input acquisition and protocol validation.
-3. Mouse and trackpad gestures and scrolling.
-4. Keyboard remapping and battery/connection status.
-5. Background operation, installer, upgrade and uninstall validation.
+1. Device discovery and descriptor diagnostics. (implemented)
+2. Bounded input-read diagnostics for selected mouse/trackpad collections. (implemented; hardware validation pending)
+3. Exact-model protocol identification and report decoding. (requires real-device evidence)
+4. Mouse and trackpad gestures and scrolling.
+5. Keyboard remapping and battery/connection status.
+6. Background operation, installer, upgrade and uninstall validation.
 
 ## Build
 
