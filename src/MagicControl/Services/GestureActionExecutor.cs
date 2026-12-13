@@ -12,7 +12,7 @@ public static class GestureActionExecutor
 {
     private const ushort VkLWin = 0x5B, VkControl = 0x11, VkTab = 0x09;
     private const ushort VkD = 0x44, VkLeft = 0x25, VkRight = 0x27;
-    private const uint KeyUp = 0x0002;
+    private const uint KeyExtended = 0x0001, KeyUp = 0x0002;
     private const uint MouseWheel = 0x0800, MouseHorizontalWheel = 0x01000;
 
     public static void Execute(GestureEvent gesture)
@@ -45,6 +45,9 @@ public static class GestureActionExecutor
         }
     }
 
+    private static bool IsExtendedKey(ushort key) =>
+        key is VkLWin or VkLeft or VkRight;
+
     private static short ToWheelDelta(double value)
     {
         if (double.IsNaN(value) || double.IsInfinity(value)) return 0;
@@ -55,9 +58,12 @@ public static class GestureActionExecutor
     {
         var inputs = new INPUT[keys.Length * 2];
         for (int i = 0; i < keys.Length; i++)
-            inputs[i] = KeyboardInput(keys[i], 0);
+            inputs[i] = KeyboardInput(keys[i], IsExtendedKey(keys[i]) ? KeyExtended : 0);
         for (int i = 0; i < keys.Length; i++)
-            inputs[keys.Length + i] = KeyboardInput(keys[keys.Length - i - 1], KeyUp);
+        {
+            var key = keys[keys.Length - i - 1];
+            inputs[keys.Length + i] = KeyboardInput(key, KeyUp | (IsExtendedKey(key) ? KeyExtended : 0));
+        }
         Send(inputs);
     }
 
