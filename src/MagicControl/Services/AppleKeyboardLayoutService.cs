@@ -18,7 +18,7 @@ public static class AppleKeyboardLayoutService
 
     public static bool IsAppleLayoutBackupAvailable => File.Exists(BackupPath);
 
-    public static bool LaunchElevatedWorker(string command)
+    public static Process StartElevatedWorker(string command)
     {
         if (command is not ("--apply-apple-keymap" or "--restore-apple-keymap"))
             throw new ArgumentOutOfRangeException(nameof(command));
@@ -31,8 +31,8 @@ public static class AppleKeyboardLayoutService
             Verb = "runas"
         };
         start.ArgumentList.Add(command);
-        Process.Start(start);
-        return true;
+        return Process.Start(start)
+            ?? throw new InvalidOperationException("The elevated worker process could not be started.");
     }
 
     public static int RunElevatedWorker(string command)
@@ -88,7 +88,7 @@ public static class AppleKeyboardLayoutService
         // Swap left/right Windows and Alt keys. This affects every keyboard on this PC.
         var entries = new uint[]
         {
-            0x00000004,
+            0x00000005,
             0x0038E05B, // Left Win -> Left Alt
             0xE038E05C, // Right Win -> Right Alt
             0xE05B0038, // Left Alt -> Left Win
