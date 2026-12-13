@@ -25,6 +25,7 @@ public sealed class MainForm : Form
     private readonly Button _scanButton = new();
     private readonly Button _startDiagnosticsButton = new();
     private readonly Button _stopDiagnosticsButton = new();
+    private readonly CheckBox _enableGestureActions = new();
     private readonly NumericUpDown _verticalScrollLines = new();
     private readonly NumericUpDown _horizontalScrollLines = new();
     private readonly NumericUpDown _pointerSpeed = new();
@@ -80,6 +81,24 @@ public sealed class MainForm : Form
         ConfigureButton(_stopDiagnosticsButton, "Stop test", new Point(346, 92), 100);
         _stopDiagnosticsButton.Enabled = false;
         _stopDiagnosticsButton.BackColor = Color.FromArgb(75, 79, 88);
+        _enableGestureActions.Text = "Enable Windows gesture actions";
+        _enableGestureActions.AutoSize = true;
+        _enableGestureActions.Location = new Point(470, 100);
+        _enableGestureActions.Checked = _settings.EnableGestureActions;
+        _enableGestureActions.ForeColor = Color.FromArgb(210, 218, 230);
+        _enableGestureActions.CheckedChanged += (_, _) =>
+        {
+            _settings.EnableGestureActions = _enableGestureActions.Checked;
+            try { _settings.Save(); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Unable to save gesture preference",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        };
+        var gestureTip = new ToolTip();
+        gestureTip.SetToolTip(_enableGestureActions,
+            "When enabled: swipes switch virtual desktops / Task View / Show Desktop; two-finger movement scrolls; pinch zooms with Ctrl+wheel.");
         
         _deviceList.Location = new Point(28, 146);
         _deviceList.Size = new Size(1040, 250);
@@ -173,6 +192,7 @@ public sealed class MainForm : Form
         Controls.Add(_scanButton);
         Controls.Add(_startDiagnosticsButton);
         Controls.Add(_stopDiagnosticsButton);
+        Controls.Add(_enableGestureActions);
         Controls.Add(_deviceList);
         Controls.Add(mouseGroup);
         Controls.Add(trackpadGroup);
@@ -674,6 +694,11 @@ public sealed class MainForm : Form
                 if (IsDisposed) return;
                 _lastGestureText = gestureText;
                 _diagnosticStatus.Text = $"A1657 touch gesture recognized · {gestureText}";
+                if (_enableGestureActions.Checked)
+                {
+                    try { GestureActionExecutor.Execute(gesture); }
+                    catch (Exception ex) { _status.Text = $"Gesture action failed: {ex.Message}"; }
+                }
             }));
         }
         catch (InvalidOperationException) { }
