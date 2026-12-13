@@ -69,15 +69,24 @@ public static class DriverPackageArchive
             if (expandedTotal > MaximumExpandedBytes)
                 throw new InvalidDataException("The expanded driver archive exceeds the permitted total size.");
             if (entry.Length > 0 &&
-                (entry.CompressedLength <= 0 || entry.Length / Math.Max(1, entry.CompressedLength) > MaximumCompressionRatio))
+                (entry.CompressedLength <= 0 || entry.Length > entry.CompressedLength * MaximumCompressionRatio))
                 throw new InvalidDataException("A driver archive entry has an unsafe compression ratio.");
 
             var parent = Path.GetDirectoryName(target)!;
             Directory.CreateDirectory(parent);
             using var input = entry.Open();
             using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            input.CopyTo(output);
-            if (output.Length != entry.Length)
+            var buffer = new byte[81920];
+            long actualLength = 0;
+            int read;
+            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                actualLength = checked(actualLength + read);
+                if (actualLength > entry.Length || actualLength > MaximumEntryBytes)
+                    throw new InvalidDataException("A driver archive entry expanded beyond its declared or permitted size.");
+                output.Write(buffer, 0, read);
+            }
+            if (actualLength != entry.Length)
                 throw new InvalidDataException("A driver archive entry did not extract to its declared size.");
         }
     }
