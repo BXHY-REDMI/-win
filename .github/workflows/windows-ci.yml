@@ -29,12 +29,40 @@ jobs:
         run: dotnet build src/MagicControl.sln --configuration Release --no-restore
 
       - name: Publish self-contained win-x64
-        run: dotnet publish src/MagicControl/MagicControl.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output artifacts/MagicControl
+        run: dotnet publish src/MagicControl/MagicControl.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false --output artifacts/MagicControl
 
-      - name: Upload Windows build
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build per-user installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+          if (-not (Test-Path "artifacts/MagicControl/MagicControl.exe")) { throw "Published executable is missing." }
+          & $iscc "installer/MagicControl.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
+
+      - name: Create portable package and verify outputs
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "artifacts/MagicControl/MagicControl.exe" -DestinationPath "artifacts/MagicControl-Portable-win-x64.zip" -CompressionLevel Optimal
+          if (-not (Test-Path "artifacts/installer/MagicControl-Setup-win-x64.exe")) { throw "Installer output is missing." }
+          $portable = "artifacts/MagicControl-Portable-win-x64.zip"
+          $testDir = Join-Path $env:RUNNER_TEMP "magiccontrol-portable-check"
+          Expand-Archive -Path $portable -DestinationPath $testDir -Force
+          if (-not (Test-Path (Join-Path $testDir "MagicControl.exe"))) { throw "Portable package verification failed." }
+          Get-FileHash "artifacts/MagicControl/MagicControl.exe" -Algorithm SHA256
+          Get-FileHash "artifacts/installer/MagicControl-Setup-win-x64.exe" -Algorithm SHA256
+          Get-FileHash $portable -Algorithm SHA256
+
+      - name: Upload Windows release packages
         uses: actions/upload-artifact@v4
         with:
-          name: MagicControl-win-x64
-          path: artifacts/MagicControl/
+          name: MagicControl-Windows-x64
+          path: |
+            artifacts/installer/MagicControl-Setup-win-x64.exe
+            artifacts/MagicControl-Portable-win-x64.zip
           if-no-files-found: error
           retention-days: 14
