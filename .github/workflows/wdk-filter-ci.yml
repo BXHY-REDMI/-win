@@ -54,6 +54,21 @@ jobs:
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
 
+      - name: Inspect WDK and Visual Studio toolset files
+        shell: pwsh
+        run: |
+          $wdk = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231"
+          Write-Host "WDK build integration files:"
+          Get-ChildItem $wdk -Recurse -File |
+            Where-Object { $_.Name -match "^WindowsDriver.*\\.(props|targets)$" } |
+            Select-Object -ExpandProperty FullName
+          $vs = & "C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+          Write-Host "Visual Studio: $vs"
+          $vc = Join-Path $vs "MSBuild/Microsoft/VC/v180"
+          Write-Host "Available x64 toolsets:"
+          Get-ChildItem (Join-Path $vc "Platforms/x64/PlatformToolsets") -Directory |
+            Select-Object -ExpandProperty Name
+
       - name: Build x64 KMDF filter (unsigned development output)
         shell: pwsh
         run: |
