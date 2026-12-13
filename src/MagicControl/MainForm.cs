@@ -7,17 +7,24 @@ public sealed class MainForm : Form
 {
     private readonly HidDeviceDiscoveryService _discovery = new();
     private readonly HidInputReportReader _inputReader = new();
+    private readonly AppSettings _settings = AppSettings.Load();
     private readonly ListView _deviceList = new();
     private readonly Label _status = new();
     private readonly Label _diagnosticStatus = new();
     private readonly Button _scanButton = new();
     private readonly Button _startDiagnosticsButton = new();
     private readonly Button _stopDiagnosticsButton = new();
+    private readonly NotifyIcon _trayIcon = new();
+    private readonly ToolStripMenuItem _startupMenuItem = new("Start with Windows");
+    private readonly ToolStripMenuItem _minimizeMenuItem = new("Close to notification area");
     private bool _diagnosticsRunning;
     private bool _allowClose;
+    private bool _shutdownStarted;
+    private readonly bool _startHidden;
 
-    public MainForm()
+    public MainForm(bool startHidden = false)
     {
+        _startHidden = startHidden;
         Text = "Magic Control";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(980, 680);
@@ -90,9 +97,90 @@ public sealed class MainForm : Form
         Controls.Add(_diagnosticStatus);
         Controls.Add(note);
 
+        InitializeTrayIcon();
         _inputReader.ReportRead += InputReader_ReportRead;
         _inputReader.ReadError += InputReader_ReadError;
         FormClosing += MainForm_FormClosing;
+        Shown += (_, _) =>
+        {
+            if (_startHidden)
+                HideToTray();
+        };
+    }
+
+    private void InitializeTrayIcon()
+    {
+        _startupMenuItem.Checked = StartupManager.IsEnabled();
+        _startupMenuItem.CheckOnClick = true;
+        _startupMenuItem.CheckedChanged += (_, _) =>
+        {
+            try
+            {
+                StartupManager.SetEnabled(_startupMenuItem.Checked);
+                _settings.StartWithWindows = _startupMenuItem.Checked;
+                _settings.Save();
+            }
+            catch (Exception ex)
+            {
+                _startupMenuItem.CheckedChanged -= StartupMenuItem_CheckedChangedPlaceholder;
+                MessageBox.Show(this, ex.Message, "Startup setting failed",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _startupMenuItem.Checked = StartupManager.IsEnabled();
+            }
+        };
+
+        _minimizeMenuItem.Checked = _settings.MinimizeToTrayOnClose;
+        _minimizeMenuItem.CheckOnClick = true;
+        _minimizeMenuItem.CheckedChanged += (_, _) =>
+        {
+            _settings.MinimizeToTrayOnClose = _minimizeMenuItem.Checked;
+            _settings.Save();
+        };
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open Magic Control", null, (_, _) => RestoreFromTray());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(_startupMenuItem);
+        menu.Items.Add(_minimizeMenuItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Exit", null, async (_, _) => await ExitApplicationAsync());
+
+        _trayIcon.Icon = SystemIcons.Application;
+        _trayIcon.Text = "Magic Control";
+        _trayIcon.ContextMenuStrip = menu;
+        _trayIcon.Visible = true;
+        _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+    }
+
+    // Placeholder used only to keep the event handler declaration compile-time explicit.
+    private void StartupMenuItem_CheckedChangedPlaceholder(object? sender, EventArgs e) { }
+
+    private void HideToTray()
+    {
+        Hide();
+        ShowInTaskbar = false;
+        _trayIcon.Visible = true;
+    }
+
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    private async Task ExitApplicationAsync()
+    {
+        if (_allowClose)
+            return;
+
+        _shutdownStarted = true;
+        Enabled = false;
+        await _inputReader.DisposeAsync();
+        _allowClose = true;
+        _trayIcon.Visible = false;
+        Close();
     }
 
     private static void ConfigureButton(Button button, string text, Point location, int width)
@@ -184,12 +272,16 @@ public sealed class MainForm : Form
         if (IsDisposed || !IsHandleCreated)
             return;
 
-        BeginInvoke(new Action(() =>
+        try
         {
-            if (!IsDisposed)
-                _diagnosticStatus.Text =
-                    $"Input test running · reads: {e.ReadOperations:N0} · latest read: {e.BytesRead} bytes · {e.Timestamp:HH:mm:ss}";
-        }));
+            BeginInvoke(new Action(() =>
+            {
+                if (!IsDisposed)
+                    _diagnosticStatus.Text =
+                        $"Input test running · reads: {e.ReadOperations:N0} · latest read: {e.BytesRead} bytes · {e.Timestamp:HH:mm:ss}";
+            }));
+        }
+        catch (InvalidOperationException) { }
     }
 
     private void InputReader_ReadError(object? sender, HidInputReadErrorEventArgs e)
@@ -197,16 +289,20 @@ public sealed class MainForm : Form
         if (IsDisposed || !IsHandleCreated)
             return;
 
-        BeginInvoke(new Action(() =>
+        try
         {
-            if (IsDisposed)
-                return;
+            BeginInvoke(new Action(() =>
+            {
+                if (IsDisposed)
+                    return;
 
-            _diagnosticsRunning = false;
-            _stopDiagnosticsButton.Enabled = false;
-            _diagnosticStatus.Text = $"Input read stopped: {e.Exception.Message}";
-            UpdateDiagnosticButtons();
-        }));
+                _diagnosticsRunning = false;
+                _stopDiagnosticsButton.Enabled = false;
+                _diagnosticStatus.Text = $"Input read stopped: {e.Exception.Message}";
+                UpdateDiagnosticButtons();
+            }));
+        }
+        catch (InvalidOperationException) { }
     }
 
     private void UpdateDiagnosticButtons()
@@ -235,10 +331,33 @@ public sealed class MainForm : Form
         if (_allowClose)
             return;
 
+        if (_settings.MinimizeToTrayOnClose && !_shutdownStarted)
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+
+        if (_shutdownStarted)
+            return;
+
         e.Cancel = true;
-        _allowClose = true;
+        _shutdownStarted = true;
         Enabled = false;
         await _inputReader.DisposeAsync();
+        _allowClose = true;
+        _trayIcon.Visible = false;
         Close();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }
