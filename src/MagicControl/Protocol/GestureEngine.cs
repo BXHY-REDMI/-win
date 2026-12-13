@@ -81,14 +81,14 @@ public sealed class GestureEngine
                 cx - _startX, cy - _startY, distance / Math.Max(1, _startDistance) - 1, frame.Timestamp100ns);
         }
 
-        double scrollX = cx - _startX, scrollY = cy - _startY;
-        if (Math.Max(Math.Abs(cx - _startX), Math.Abs(cy - _startY)) < _options.ScrollThreshold)
+        double scrollX = cx - _scrollX, scrollY = cy - _scrollY;
+        if (Math.Max(Math.Abs(scrollX), Math.Abs(scrollY)) < _options.ScrollThreshold)
         {
             return null;
         }
 
         // Report incremental deltas so a held two-finger scroll can stream multiple events.
-        _scrollX = cx; _scrollY = cy; _startX = cx; _startY = cy;
+        _scrollX = cx; _scrollY = cy;
         return new GestureEvent(GestureKind.TwoFingerScroll, scrollX, scrollY, 0, frame.Timestamp100ns);
     }
 
