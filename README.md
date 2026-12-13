@@ -11,9 +11,12 @@ A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Ma
 - Explicit device scan UI.
 - Opt-in asynchronous input-read diagnostics for mouse and trackpad HID collections; keyboard collections remain unopened.
 - Diagnostic UI reports read counts and byte lengths only; raw input reports are discarded.
+- Notification-area mode with Open, Exit, and close-to-tray controls.
+- Optional per-user Windows startup registration (HKCU Run key; no administrator rights).
+- User preferences persisted under `%AppData%\\MagicControl\\settings.json`.
 - Windows x64 GitHub Actions build and downloadable build artifact.
 
-The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. Input reports are read only after the user explicitly starts diagnostics for an eligible mouse or trackpad collection; raw report bytes are immediately discarded. No Feature Reports are sent and no raw report data is persisted.
+Closing the main window hides the app in the notification area by default; use the tray menu to reopen or exit. The tray menu can enable or disable launch at sign-in for the current Windows user. Preferences are stored locally in the current user's AppData folder. The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. Input reports are read only after the user explicitly starts diagnostics for an eligible mouse or trackpad collection; raw report bytes are immediately discarded. No Feature Reports are sent and no raw report data is persisted.
 
 ## Project direction
 
@@ -31,7 +34,8 @@ The current discovery layer reports HID collections, not guaranteed physical-dev
 3. Exact-model protocol identification and report decoding. (requires real-device evidence)
 4. Mouse and trackpad gestures and scrolling.
 5. Keyboard remapping and battery/connection status.
-6. Background operation, installer, upgrade and uninstall validation.
+6. Background operation and Windows startup support. (basic tray/startup foundation implemented; hardware features pending)
+7. Installer, upgrade and uninstall validation.
 
 ## Build
 
