@@ -1,0 +1,123 @@
+# Magic Utilities 3.1.6.4 对标分析
+
+分析对象：用户提供的 `MagicUtilities-Setup-3.1.6.4.exe`
+
+分析日期：2026-12-13
+
+目标设备：Apple Magic Mouse 2（A1657）、Apple Magic Keyboard 第一代（A1644）。
+
+## 1. 安装包静态检查（直接证据）
+
+| 项目 | 结果 |
+|---|---|
+| 文件大小 | 83,137,384 bytes |
+| SHA-256 | `90cdd9b04114b9981465305630d3b1030df9865d536bca9f0ad4de494faa1d23` |
+| PE 格式 | PE32+ / AMD64 / Windows GUI |
+| Inno Setup 数据标识 | `Inno Setup Setup Data (7.1.1)` |
+| 资源版本文本 | `Magic Utilities Installer 3.1.6.4` |
+| 证书表 | 存在 Authenticode WIN_CERTIFICATE，长度 12,280 bytes |
+| 签名证书主体 | Magic Utilities Pty Ltd |
+| 签发链 | GlobalSign GCC R45 EV CodeSigning CA 2020 / GlobalSign Code Signing Root R45 |
+
+说明：已读取 PE 头、资源字符串、证书表和证书主体。当前执行环境没有支持 Inno Setup 7.1.1 的提取器，因此尚未得到安装包内部实际释放的文件清单；不能据此声称已经检查过其中的 SYS/INF/DLL/EXE，也不能臆测驱动文件名。证书主体已识别，但本次尚未完成 Authenticode 全量摘要验证。
+
+## 2. 官方公开功能基线
+
+以下是 Magic Utilities 官方功能页和帮助文档公开描述的能力，不代表这些能力已经从安装包内部逐个验证。
+
+### 2.1 Magic Mouse
+
+- 触摸表面滚动：驱动读取触摸数据，将其转换为 Windows 鼠标滚轮事件。
+- 平滑滚动：像素级滚动，而非按文本行跳动。
+- 中键：支持鼠标中部单指点击、任意双指点击、宽双指点击、三指点击等模式。
+- 水平滑动：浏览器后退/前进。
+- 垂直滑动：Windows Task View / 显示桌面。
+- Tap to click：官方 FAQ 表示从 3.1.4.6 起支持。
+- Sense：调节慢速滚动阈值和快速滑动触发距离，降低误触。
+- 触摸报告：官方技术说明称约 90 reports/s，最多 6 指。
+
+边界：官方 FAQ 明确表示当前不支持 Magic Mouse 的 pinch zoom 手势。Windows 下可用 Ctrl+滚轮进行分档缩放，但这不是平滑 pinch。
+
+### 2.2 Magic Keyboard
+
+- 媒体播放键。
+- 音量控制键。
+- Fn Lock。
+- 补齐 Insert、Delete、Home、End、Page Up、Page Down、Print Screen、Scroll Lock、Pause/Break 等标准键。
+- Eject 键重新映射。
+- Shift、Ctrl、Win、Alt、Fn、Caps Lock、Menu 等修饰键自定义映射。
+- Bluetooth 无线和支持设备的 USB 有线连接。
+- 电量指示和低电量提醒。
+
+### 2.3 Magic Trackpad（扩展对标范围）
+
+- 单/双/三指点击与轻点。
+- 最多三个可配置底部按钮区域。
+- 三指拖动和拖动锁定。
+- 滚动、快速滑动、虚拟桌面、Task View。
+- 灵敏度、静音点击、点击压力、平滑滚动。
+- 官方帮助页给出完整手势对照表。
+
+## 3. 官方文档透露的驱动架构
+
+官方 Magic Mouse 帮助说明：设备本身在触摸表面持续输出原始触摸数据；特殊 Windows 设备驱动处理这些数据，再转换成 Windows HID 鼠标事件。也就是说，功能核心不是普通 WinForms UI，也不是只读取普通 Mouse Input 的用户态程序。
+
+官方 Magic Trackpad 帮助还明确描述其驱动是 HID filter driver，并会在 Windows 设备驱动栈中选择较低层级；官方支持文档提到可按设备重新启动/重新安装驱动，并在睡眠唤醒后自动恢复。Bluetooth 初始化文档也描述了平滑滚动初始化、重新配对/重启设备驱动以及特定 Windows 版本的连接保活处理。
+
+官方产品页声明其 Windows 10/11 驱动经过 Microsoft cross-signing，可在 UEFI Secure Boot 开启时运行。这是本项目必须达到的安全基线；不采用 Test Mode、自签名或要求用户关闭 Secure Boot / Memory Integrity 的捷径。
+
+## 4. 对当前 Magic Control 的差距判断
+
+| 子系统 | 当前项目现状 | 与 Magic Utilities 的关键差距 |
+|---|---|---|
+| 鼠标设置 UI | 修改 Windows 全局指针速度、左右键交换和滚轮速度；可设置 Apple 双键点击偏好 | 这些属于系统设置，不是 Magic Mouse 触摸功能 |
+| 鼠标触控数据 | 诊断读取器只计数并立即清空输入报告，不解析触点 | 缺少设备级原始触控帧获取、触点跟踪、手势状态机 |
+| 鼠标手势 | 尚无完整手势引擎 | 缺少滚动模式、Sense 阈值、中键、Tap、水平导航、桌面切换 |
+| 键盘 | 仅有全局 Scancode Map 的少量映射 | 缺少 A1644 专用 Fn/媒体键处理、标准键补齐、逐设备配置 |
+| 电量 | 仅尝试 Windows 可提供的电量属性；另有 2024 USB-C Magic Mouse 专用试验路径 | A1657/A1644 的可靠协议和低电量通知未实现 |
+| 驱动/设备恢复 | 有 HID 枚举和诊断读取 | 缺少签名设备驱动、每设备 restart/reinstall、睡眠恢复与 Bluetooth 初始化管理 |
+
+## 5. 开发路线（按依赖关系排序）
+
+### 阶段 A：安装包提取与驱动取证
+1. 使用支持 Inno Setup 7.1.1 的提取器，导出安装清单和全部文件。
+2. 对每个 SYS/INF/CAT/DLL/EXE 记录文件名、架构、版本、SHA-256、签名主体和签名链。
+3. 从 INF/CAT 建立设备匹配 ID、服务名、类过滤器/设备过滤器、UpperFilters/LowerFilters 关系。
+4. 不安装驱动，不运行安装程序；静态审查完成后再决定是否在隔离环境做安装行为观察。
+
+### 阶段 B：A1657 鼠标触控链路
+1. 保留当前 Apple 驱动，采集设备节点、驱动栈、HID collection 与 report descriptor 证据。
+2. 确定 Magic Utilities 驱动究竟通过何种 filter 层获取触摸帧。
+3. 建立独立的触点模型和手势状态机：触点生命周期、坐标/时间戳、滚动阈值、快速 swipe、点击分类、手势冲突处理。
+4. 先用可审计的离线测试向量验证解析器和状态机，再做真实设备验证。
+5. 只有取得可合法部署、适配 A1657 且正常 Secure Boot 下有效的签名驱动方案，才接入生产路径。
+
+### 阶段 C：A1644 键盘链路
+1. 识别标准 HID 键盘报告、Fn/媒体键报告和 Bluetooth 设备节点。
+2. 实现逐设备映射配置、Fn Lock、媒体键、缺失标准键映射。
+3. 验证与 Windows 输入栈、睡眠唤醒和其他键盘共存；避免只修改全局 Scancode Map。
+
+### 阶段 D：电量和设备维护
+1. 以 A1657、A1644 的实际传输路径为准分别验证电量数据来源。
+2. 只有协议、校验和状态语义明确时才展示百分比；否则明确显示“设备未提供”，不猜数值。
+3. 加入每设备连接状态、驱动版本检查、受控重启/重装和低电量提醒。
+
+## 6. 验收规则
+
+- 编译成功不等于设备功能完成。
+- 解析器单元测试通过不等于真实硬件兼容。
+- 每项功能必须分别标记：未实现、代码完成、协议向量验证、真实设备验证、长期稳定性验证。
+- 不安装未经验证的第三方驱动，不覆盖用户现有 Apple 驱动。
+- 不要求关闭 Secure Boot、Memory Integrity 或开启 Test Signing。
+- 不复制 Magic Utilities 的专有二进制或代码；以可验证协议事实和独立实现为边界。
+
+## 7. 参考资料
+
+- Magic Mouse 功能：<https://magicutilities.net/magic-mouse/features>
+- Magic Mouse 滚动和滑动机制：<https://magicutilities.net/magic-mouse/help/scrolling-and-swipes>
+- Magic Mouse FAQ（Pinch zoom 支持边界）：<https://magicutilities.net/magic-mouse/faqs>
+- Magic Keyboard 功能：<https://magicutilities.net/magic-keyboard/features>
+- Magic Trackpad 功能：<https://magicutilities.net/magic-trackpad/features>
+- Magic Trackpad 手势表：<https://magicutilities.net/magic-trackpad/help/magic-trackpad-gestures>
+- 驱动选项与每设备重新初始化：<https://magicutilities.net/magic-mouse/help/driver-options>
+- Bluetooth 初始化设置：<https://magicutilities.net/magic-mouse/help/bluetooth-driver-settings>
