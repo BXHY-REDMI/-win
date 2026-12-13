@@ -51,7 +51,15 @@ The driver is not considered implemented until all of the following are demonstr
 
 ## Current status
 
-The user-mode parser/gesture pipeline is now wired to the selected A1657 mouse collection and CI-compiled. The WDF filter, mode-switch protocol, driver package, signing and real-hardware acceptance are not implemented. The existing CI runner is a Windows application build runner; it does not establish that the WDK toolchain is installed or that a driver can be safely validated there.
+The user-mode parser/gesture pipeline is CI-compiled. An initial clean-room x64 KMDF lower-filter prototype now exists under `drivers/MagicMouseFilter/`:
+
+- It registers a declarative, device-specific lower filter for the exact A1657 Bluetooth Classic hardware ID above. It does not match A1644 or other Apple devices.
+- It forwards HID internal IOCTLs unchanged. For `IOCTL_HID_READ_REPORT`, it observes only successfully completed, length-bounded reports and retains report IDs `0x12` and `0x90`.
+- It uses a bounded 32-entry nonpaged ring, caps captured reports at 256 bytes, counts overflow drops, and exposes a read-only user-mode device interface. No report bytes are written to logs or persistent storage.
+- It does not issue Feature Report writes, alter descriptors, fabricate contacts, or change the existing Apple function driver.
+- The companion WDK workflow uses the Microsoft-supported `windows-2025-vs2026` runner and pins WDK/SDK NuGet packages to 10.0.28000.3231. It deliberately disables driver signing and labels any output unsigned development material.
+
+This is an initial driver prototype, not an installable release. The WDK build must pass before the source is considered compile-validated. The device-interface access path, HID stack attachment point, PnP/remove behavior, actual report delivery and user-mode consumption still require independent review and real-device testing. The INF must not be installed on the user's machine. Microsoft signing, packaging, Driver Verifier, and real A1657 acceptance remain outstanding.
 
 ## Microsoft implementation references
 
@@ -67,3 +75,10 @@ The current Microsoft guidance requires a compatible Visual Studio + SDK + WDK t
 The candidate capture point is the HID internal request `IOCTL_HID_READ_REPORT`, not a generic user-mode file read. Microsoft's HID samples show that this request carries input reports from the device to the HID class driver and that HID internal IOCTLs use `EvtIoInternalDeviceControl` in a KMDF kernel driver. The request is METHOD_NEITHER in the HID sample, so buffer access must follow the exact WDF/IRP contract and must not assume a normal buffered IOCTL. The filter should forward every request unchanged, attach a completion routine only to read-report requests, inspect only a successfully completed, length-validated report, and complete the original request exactly once.
 
 The Microsoft sample code is reference material only; Magic Control will contain a clean-room implementation, not copied vendor code. The precise completion-buffer access pattern and PnP behavior must be verified against the pinned WDK before driver code is written.
+
+
+## Prototype implementation notes
+
+The prototype's private device interface GUID is `{8F2B47A1-6B30-4D2D-9C6A-4E2B5F3A0D71}`. User mode retrieves one queued report at a time using a read-access-only buffered IOCTL. When the 32-slot ring is full, the oldest report is discarded and the drop counter increments. The prototype does not yet include a companion application client or a waitable event; polling behavior and device-interface discoverability must be verified before integrating it into the production app.
+
+The prototype is deliberately unsigned. Its CI job compiles x64 only and uploads the SYS plus INF for inspection; it does not produce a trusted CAT, does not sign or install the driver, and does not imply that Windows will load it. Installation is explicitly out of scope until code review, static analysis, test-machine verification, rollback validation and Microsoft Hardware Dev Center signing are complete.
