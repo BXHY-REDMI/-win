@@ -52,3 +52,12 @@ The driver is not considered implemented until all of the following are demonstr
 ## Current status
 
 The user-mode parser/gesture pipeline is now wired to the selected A1657 mouse collection and CI-compiled. The WDF filter, mode-switch protocol, driver package, signing and real-hardware acceptance are not implemented. The existing CI runner is a Windows application build runner; it does not establish that the WDK toolchain is installed or that a driver can be safely validated there.
+
+## Microsoft implementation references
+
+- HID driver sample catalog: https://learn.microsoft.com/en-us/windows-hardware/drivers/samples/human-interface-devices--hid--driver-samples
+- KMDF HID filter sample: https://learn.microsoft.com/en-us/samples/microsoft/windows-driver-samples/kmdf-filter-driver-for-a-hid-device/
+- WDK version and build environment guidance: https://learn.microsoft.com/en-us/windows-hardware/drivers/download-the-wdk/
+- WDK automated build / NuGet guidance: https://learn.microsoft.com/en-us/windows-hardware/drivers/install-the-wdk-using-nuget
+
+The current Microsoft guidance requires a compatible Visual Studio + SDK + WDK toolchain. The WDK NuGet route currently documents Visual Studio 2026 and explicitly says `dotnet` is not the driver build tool; the supported VS 2022 path uses WDK 26100.6584. The existing .NET application workflow is not a driver build environment.
