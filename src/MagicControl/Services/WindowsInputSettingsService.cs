@@ -19,8 +19,15 @@ public sealed class WindowsInputSettingsService
     public int HorizontalScrollCharacters => ReadSystemParameter(SpiGetWheelScrollChars, 3);
     public int PointerSpeed => ReadSystemParameter(SpiGetMouseSpeed, 10);
 
-    public bool IsAppleWirelessMouseDriverInstalled =>
-        Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\AppleWirelessMouse") is not null;
+    public bool IsAppleWirelessMouseDriverInstalled
+    {
+        get
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Services\AppleWirelessMouse", writable: false);
+            return key is not null;
+        }
+    }
 
     public bool IsAppleTwoButtonClickEnabled
     {
