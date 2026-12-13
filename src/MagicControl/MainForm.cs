@@ -307,8 +307,8 @@ public sealed class MainForm : Form
 
         var ptp = _inputSettings.IsPrecisionTouchpadEnabled;
         _trackpadDriverStatus.Text = ptp
-            ? "Windows Precision Touchpad is enabled. Configure native multi-finger gestures below."
-            : "Windows Precision Touchpad is not enabled. Install a compatible signed Magic Trackpad PTP driver to unlock native gestures.";
+            ? "Windows Precision Touchpad is enabled on this PC. If the Magic Trackpad is using a PTP driver, configure native multi-finger gestures below."
+            : "Windows Precision Touchpad is not enabled on this PC. A compatible signed Magic Trackpad PTP driver is required for native multi-finger gestures.";
         _restoreKeyboardLayout.Enabled = AppleKeyboardLayoutService.IsAppleLayoutBackupAvailable;
     }
 
