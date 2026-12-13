@@ -4,6 +4,7 @@ public sealed class AppSettings
 {
     public bool StartWithWindows { get; set; }
     public bool MinimizeToTrayOnClose { get; set; } = true;
+    public bool EnableGestureActions { get; set; } = false;
 
     public static string SettingsDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagicControl");
