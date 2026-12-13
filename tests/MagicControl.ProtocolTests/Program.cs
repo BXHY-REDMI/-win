@@ -205,7 +205,7 @@ static class Program
 
         if (!MagicMouseModeService.TryBuildA1657MultitouchEnableReport(
                 a1657Collection, out var report))
-            throw new Exception("The exact A1657 Bluetooth vendor collection was not accepted.");
+            throw new Exception("The exact A1657 Bluetooth HID collection was not accepted.");
 
         if (!report.SequenceEqual(new byte[] { 0xF1, 0x02, 0x01 }))
             throw new Exception("The A1657 feature report bytes do not match the documented mode-switch request.");
