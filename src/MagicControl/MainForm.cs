@@ -44,6 +44,8 @@ public sealed class MainForm : Form
     private bool _scanRunning;
     private bool _allowClose;
     private bool _shutdownStarted;
+    private string? _lastTouchText;
+    private string? _lastGestureText;
     private readonly bool _startHidden;
 
     public MainForm(bool startHidden = false)
@@ -181,6 +183,8 @@ public sealed class MainForm : Form
         RefreshFeatureStatus();
         _inputReader.ReportRead += InputReader_ReportRead;
         _inputReader.ReadError += InputReader_ReadError;
+        _inputReader.TouchFrameReceived += InputReader_TouchFrameReceived;
+        _inputReader.GestureRecognized += InputReader_GestureRecognized;
         _deviceRefreshTimer.Tick += async (_, _) =>
         {
             _deviceRefreshTimer.Stop();
@@ -587,6 +591,8 @@ public sealed class MainForm : Form
 
         try
         {
+            _lastTouchText = null;
+            _lastGestureText = null;
             await _inputReader.StartAsync(device);
             _diagnosticsRunning = true;
             _diagnosticStatus.Text = "Input test running. Move or touch the selected device.";
@@ -626,7 +632,36 @@ public sealed class MainForm : Form
             {
                 if (!IsDisposed)
                     _diagnosticStatus.Text =
-                        $"Input test running · reads: {e.ReadOperations:N0} · latest read: {e.BytesRead} bytes · {e.Timestamp:HH:mm:ss}";
+                        $"Input test running · reads: {e.ReadOperations:N0} · latest read: {e.BytesRead} bytes · {e.Timestamp:HH:mm:ss}" +
+                        (_lastTouchText is null ? string.Empty : $" · {_lastTouchText}") +
+                        (_lastGestureText is null ? string.Empty : $" · {_lastGestureText}");
+            }));
+        }
+        catch (InvalidOperationException) { }
+    }
+
+    private void InputReader_TouchFrameReceived(object? sender, MagicMouseTouchFrameEventArgs e)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        _lastTouchText = $"decoded touch contacts: {e.Frame.Touches.Count(t => t.IsTouching)}";
+    }
+
+    private void InputReader_GestureRecognized(object? sender, MagicMouseGestureEventArgs e)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        var gesture = e.Gesture;
+        _lastGestureText = gesture.Kind switch
+        {
+            GestureKind.TwoFingerScroll => $"gesture: two-finger scroll ({gesture.DeltaX:0}, {gesture.DeltaY:0})",
+            GestureKind.PinchIn or GestureKind.PinchOut => $"gesture: {gesture.Kind} ({gesture.ScaleDelta:P0})",
+            _ => $"gesture: {gesture.Kind}"
+        };
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                if (!IsDisposed)
+                    _diagnosticStatus.Text = $"A1657 touch gesture recognized · {_lastGestureText}";
             }));
         }
         catch (InvalidOperationException) { }
