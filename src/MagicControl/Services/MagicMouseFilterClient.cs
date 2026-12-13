@@ -157,7 +157,7 @@ public sealed class MagicMouseFilterClient : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         report = null;
 
-        if (!TryOpen() || _handle is null)
+        if (!IsOpen || _handle is null)
             return false;
 
         var buffer = new byte[PacketHeaderLength + MaximumReportLength];
