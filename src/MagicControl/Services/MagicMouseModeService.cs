@@ -143,6 +143,8 @@ public sealed class MagicMouseModeService
                 return (Succeeded: succeeded, Error: succeeded ? 0 : Marshal.GetLastWin32Error());
             }, CancellationToken.None);
 
+            // This bounds how long the caller waits. HidD_SetFeature is a
+            // synchronous native call and this timeout does not cancel that call.
             var timeoutTask = Task.Delay(FeatureReportTimeout, cancellationToken);
             var completed = await Task.WhenAny(sendTask, timeoutTask).ConfigureAwait(false);
 
@@ -160,7 +162,7 @@ public sealed class MagicMouseModeService
                 cancellationToken.ThrowIfCancellationRequested();
                 return new A1657ModeCommandResult(
                     A1657ModeCommandStatus.TimedOut,
-                    "The A1657 feature-report request timed out. The handle was closed; device mode remains unconfirmed.");
+                    "The four-second wait expired before Windows HID completed the synchronous request. The native call may still be pending; device mode is unconfirmed. Do not treat this as a successful mode change.");
             }
 
             var result = await sendTask.ConfigureAwait(false);
