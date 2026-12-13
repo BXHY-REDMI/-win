@@ -27,6 +27,9 @@ jobs:
         shell: pwsh
         run: |
           nuget restore drivers/packages.config -PackagesDirectory drivers/packages
+          $stamp = Get-ChildItem "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231" -Recurse -Filter stampinf.exe | Select-Object -First 1
+          if (!$stamp) { throw "WDK NuGet package did not provide stampinf.exe." }
+          Write-Host "stampinf: $($stamp.FullName)"
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
@@ -35,6 +38,14 @@ jobs:
         shell: pwsh
         run: |
           msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
+
+      - name: Validate INF with the WDK InfVerif tool
+        shell: pwsh
+        run: |
+          $infverif = Get-ChildItem "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231" -Recurse -Filter InfVerif.exe | Select-Object -First 1
+          if (!$infverif) { throw "WDK NuGet package did not provide InfVerif.exe." }
+          & $infverif.FullName /w "drivers/MagicMouseFilter/MagicMouseFilter.inf"
+          if ($LASTEXITCODE -ne 0) { throw "InfVerif rejected the filter INF." }
 
       - name: Verify driver outputs
         shell: pwsh
