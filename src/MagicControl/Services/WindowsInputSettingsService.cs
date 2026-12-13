@@ -45,7 +45,7 @@ public sealed class WindowsInputSettingsService
     {
         if (value is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(value));
-        if (!SystemParametersInfo(SpiSetWheelScrollLines, (uint)value, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange))
+        if (!SystemParametersInfoWithNull(SpiSetWheelScrollLines, (uint)value, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
 
@@ -53,7 +53,7 @@ public sealed class WindowsInputSettingsService
     {
         if (value is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(value));
-        if (!SystemParametersInfo(SpiSetWheelScrollChars, (uint)value, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange))
+        if (!SystemParametersInfoWithNull(SpiSetWheelScrollChars, (uint)value, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
 
