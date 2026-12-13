@@ -13,7 +13,7 @@ A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Ma
 - Diagnostic UI reports read counts and byte lengths only; raw input reports are discarded.
 - Automatic HID arrival/removal notifications with debounced rescans.
 - Windows-wide mouse wheel speed controls and Apple Boot Camp two-button-click preference.
-- Windows Precision Touchpad settings launch and signed driver discovery links.
+- Windows Precision Touchpad settings launch plus one-click download, catalog-signature verification and UAC installation of the upstream Windows 11 AMD64 signed PTP driver (not bundled).
 - Reversible Windows-wide Apple modifier-key mapping with a saved registry backup.
 - Battery lookup through Windows Bluetooth battery properties plus a model-specific, read-only Magic Mouse USB-C (PID 0x0323) report 0x90 probe when that collection is exposed.
 - Notification-area mode with Open, Exit, and close-to-tray controls.
@@ -37,8 +37,8 @@ Closing the main window hides the app in the notification area by default; use t
 1. Device discovery and descriptor diagnostics. (implemented)
 2. Bounded input-read diagnostics for selected mouse/trackpad collections. (implemented; hardware validation pending)
 3. Device arrival/removal notifications. (implemented)
-4. Mouse scroll settings and Boot Camp driver detection. (basic settings implemented; smooth touch-surface scrolling depends on a compatible signed Apple driver)
-5. Trackpad gesture settings integration. (Windows PTP settings and signed driver discovery; model-specific driver installation/validation remains external)
+4. Mouse scrolling. (Windows wheel settings and Apple driver detection; two-finger surface scrolling still requires the optional Apple-signed filter driver described in the guide)
+5. Trackpad gestures. (one-click signed Windows 11 AMD64 PTP driver install; device-level validation pending)
 6. Keyboard modifier mapping. (reversible system-wide Windows mapping; per-device remapping is not available in this user-mode build)
 7. Battery status. (Windows Bluetooth property plus characterised Magic Mouse 2024 report; other model/transport protocols require verification)
 8. Exact-model gesture decoding, background operation, installer, upgrade and uninstall validation.
