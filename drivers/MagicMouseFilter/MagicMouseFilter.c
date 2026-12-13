@@ -118,11 +118,7 @@ MagicEvtIoInternalDeviceControl(
     UNREFERENCED_PARAMETER(OutputBufferLength);
     UNREFERENCED_PARAMETER(InputBufferLength);
 
-    status = WdfRequestFormatRequestUsingCurrentType(Request);
-    if (!NT_SUCCESS(status)) {
-        WdfRequestComplete(Request, status);
-        return;
-    }
+    WdfRequestFormatRequestUsingCurrentType(Request);
 
     if (IoControlCode == IOCTL_HID_READ_REPORT) {
         WdfRequestSetCompletionRoutine(
@@ -203,7 +199,9 @@ MagicEvtDeviceAdd(
     WDF_IO_QUEUE_CONFIG queueConfig;
     PDEVICE_CONTEXT context;
     NTSTATUS status;
-    DECLARE_CONST_UNICODE_STRING(sddl, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;AU)");
+    UNICODE_STRING sddl;
+
+    RtlInitUnicodeString(&sddl, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;AU)");
 
     UNREFERENCED_PARAMETER(Driver);
 
