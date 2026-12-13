@@ -596,7 +596,9 @@ public sealed class MainForm : Form
             _lastGestureText = null;
             await _inputReader.StartAsync(device);
             _diagnosticsRunning = true;
-            _diagnosticStatus.Text = "Input test running. Move or touch the selected device.";
+            _diagnosticStatus.Text = MagicMouseTouchProcessor.IsSupportedDevice(device)
+                ? "A1657 decoder active. Waiting for report 0x12 touch frames; the current Apple driver may expose standard mouse reports only."
+                : "Input test running. Raw reports are counted and discarded for this device.";
             _stopDiagnosticsButton.Enabled = true;
         }
         catch (Exception ex)
