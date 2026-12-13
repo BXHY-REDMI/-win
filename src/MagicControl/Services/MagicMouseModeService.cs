@@ -35,7 +35,6 @@ public sealed class MagicMouseModeService
 {
     private const ushort A1657BluetoothVendorId = 0x004C;
     private const ushort A1657ProductId = 0x0269;
-    private const ushort VendorUsagePage = 0xFF00;
     private const ushort ExpectedFeatureReportLength = 3;
 
     private const uint GenericRead = 0x80000000;
@@ -57,7 +56,6 @@ public sealed class MagicMouseModeService
         report = Array.Empty<byte>();
         if (device.VendorId != A1657BluetoothVendorId ||
             device.ProductId != A1657ProductId ||
-            device.UsagePage != VendorUsagePage ||
             device.FeatureReportLength != ExpectedFeatureReportLength)
             return false;
 
@@ -98,7 +96,7 @@ public sealed class MagicMouseModeService
         {
             return new A1657ModeCommandResult(
                 A1657ModeCommandStatus.AmbiguousCollection,
-                "More than one matching A1657 vendor collection was found. No command was sent to avoid duplicate or misdirected feature reports.");
+                "More than one matching A1657 HID collection was found. No command was sent to avoid duplicate or misdirected feature reports.");
         }
 
         _ = TryBuildA1657MultitouchEnableReport(candidates[0], out var command);
