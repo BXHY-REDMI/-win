@@ -37,5 +37,9 @@ public sealed record HidDeviceInfo(
         }
     }
 
+    public bool SupportsInputDiagnostics =>
+        (UsagePage == 0x01 && Usage == 0x02) ||
+        (UsagePage == 0x0D && Usage == 0x05);
+
     public string UsageDescription => $"Page 0x{UsagePage:X4} / Usage 0x{Usage:X4}";
 }
