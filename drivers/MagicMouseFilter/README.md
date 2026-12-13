@@ -1,0 +1,41 @@
+# Magic Control A1657 HID filter — development prototype
+
+This is a clean-room x64 KMDF lower-filter prototype for the Bluetooth Classic A1657 hardware ID established in the driver-forensics report.
+
+## Scope
+
+- Attach only to the exact A1657 Bluetooth HID hardware ID in the INF.
+- Forward HID internal IOCTLs to the lower stack.
+- Observe successful `IOCTL_HID_READ_REPORT` completions.
+- Retain only report IDs `0x12` and `0x90`, with a 256-byte maximum and 32-entry bounded queue.
+- Expose one read-only device interface for user-mode retrieval.
+- Drop the oldest entry on overflow; no report bytes are logged or persisted.
+
+## User-mode protocol
+
+Interface GUID: `{8F2B47A1-6B30-4D2D-9C6A-4E2B5F3A0D71}`
+
+IOCTL: `CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_READ_DATA)`
+
+Output packet (little-endian):
+- `ULONG ReportLength`
+- `ULONG Sequence`
+- `UCHAR Report[256]`
+
+An empty queue returns `STATUS_NO_MORE_ENTRIES`. The .NET client/parser is in `src/MagicControl/Services/MagicMouseFilterClient.cs`; it validates the packet length and allows only report IDs `0x12` and `0x90`.
+
+## Build
+
+The dedicated workflow restores the pinned Microsoft WDK/SDK NuGet packages (10.0.28000.3231) and builds x64 with Visual Studio 2026 on the `windows-2025-vs2026` runner.
+
+The output is intentionally unsigned development material. The workflow does not sign, install, or deploy the driver.
+
+## Explicit limitations
+
+- This is not yet approved for installation on any user machine.
+- The exact device-stack attachment and user-mode device-interface visibility must be verified on a disposable test system and a real A1657.
+- The prototype has polling rather than a waitable event.
+- No feature-report writes or device-mode changes are implemented.
+- The queue size/report cap and handling of cancellation, power transitions, removal, reconnect and sustained input require review and hardware testing.
+- No driver package is trusted or loadable until Microsoft Hardware Dev Center signing and the appropriate validation gates are complete.
+- Do not enable test signing, disable Secure Boot, or disable Memory Integrity to test this prototype.
