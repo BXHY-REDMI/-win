@@ -13,7 +13,6 @@ public sealed class WindowsInputSettingsService
     private const uint SpiSetWheelScrollChars = 0x006D;
     private const uint SpiGetMouseSpeed = 0x0070;
     private const uint SpiSetMouseSpeed = 0x0071;
-    private const uint SpiGetMouseButtonSwap = 0x0022;
     private const uint SpiSetMouseButtonSwap = 0x0021;
     private const uint SpifUpdateIniFile = 0x0001;
     private const uint SpifSendChange = 0x0002;
@@ -21,7 +20,7 @@ public sealed class WindowsInputSettingsService
     public int VerticalScrollLines => ReadSystemParameter(SpiGetWheelScrollLines, 3);
     public int HorizontalScrollCharacters => ReadSystemParameter(SpiGetWheelScrollChars, 3);
     public int PointerSpeed => ReadSystemParameter(SpiGetMouseSpeed, 10);
-    public bool AreMouseButtonsSwapped => ReadSystemParameter(SpiGetMouseButtonSwap, 0) != 0;
+    public bool AreMouseButtonsSwapped => GetSystemMetrics(23) != 0;
 
     public bool IsAppleWirelessMouseDriverInstalled
     {
@@ -102,6 +101,9 @@ public sealed class WindowsInputSettingsService
 
     private static int ReadSystemParameter(uint action, int fallback) =>
         SystemParametersInfoGet(action, 0, out var value, 0) ? unchecked((int)value) : fallback;
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
