@@ -14,7 +14,8 @@ static class Program
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
-            Console.WriteLine("Touch protocol, gesture, and A1657 pipeline tests passed (13 checks)."); return 0;
+            GestureActionsAreOptInByDefault();
+            Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
@@ -104,6 +105,12 @@ static class Program
         var wrongMouse = keyboard with { ProductId = 0x0267, Usage = 0x02 };
         if (MagicMouseTouchProcessor.IsSupportedDevice(wrongMouse))
             throw new Exception("Unrelated Apple device was incorrectly accepted as A1657.");
+    }
+    static void GestureActionsAreOptInByDefault()
+    {
+        var settings = new AppSettings();
+        if (settings.EnableGestureActions)
+            throw new Exception("Windows gesture injection must be disabled by default.");
     }
     static byte[] ReportWithContact(int x)
     {
