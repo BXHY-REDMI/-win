@@ -201,7 +201,7 @@ static class Program
     {
         var a1657VendorCollection = new HidDeviceInfo(
             "Magic Mouse 2", "Apple", 0x004C, 0x0269,
-            @"\\?\\hid#A1657-vendor", 0xFF00, 0x0001, 3, 0, 3);
+            @"\\?\hid#A1657-vendor", 0xFF00, 0x0001, 3, 0, 3);
 
         if (!MagicMouseModeService.TryBuildA1657MultitouchEnableReport(
                 a1657VendorCollection, out var report))
