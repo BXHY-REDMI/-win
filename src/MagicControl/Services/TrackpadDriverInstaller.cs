@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -165,11 +164,16 @@ public sealed class TrackpadDriverInstaller
             stagingDirectory = Path.Combine(protectedRoot, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stagingDirectory);
 
-            foreach (var sourceFile in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.TopDirectoryOnly))
-                File.Copy(sourceFile, Path.Combine(stagingDirectory, Path.GetFileName(sourceFile)), overwrite: false);
+            foreach (var sourceFile in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
+            {
+                var relativePath = Path.GetRelativePath(sourceDirectory, sourceFile);
+                var destination = Path.Combine(stagingDirectory, relativePath);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(sourceFile, destination, overwrite: false);
+            }
 
             var stagedInf = Path.Combine(stagingDirectory, Path.GetFileName(fullPath));
-            var stagedCatalog = Directory.EnumerateFiles(stagingDirectory, "*.cat", SearchOption.TopDirectoryOnly)
+            var stagedCatalog = Directory.EnumerateFiles(stagingDirectory, "*.cat", SearchOption.AllDirectories)
                 .FirstOrDefault();
             if (!File.Exists(stagedInf) || stagedCatalog is null || !VerifyAuthenticodeCatalog(stagedCatalog))
                 return 5;
