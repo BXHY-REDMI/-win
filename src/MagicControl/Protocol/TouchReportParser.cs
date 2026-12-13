@@ -20,7 +20,7 @@ public static class TouchReportParser
     public static bool TryParse(MagicMouseModel model, ReadOnlySpan<byte> report, long timestamp100ns, out TouchFrame? frame)
     {
         frame = null;
-        if (report.Length is < 6 or > MaximumReportLength) return false;
+        if (report.Length is < 6 or > MaximumReportLength || !Enum.IsDefined(model)) return false;
         return model == MagicMouseModel.Generation1
             ? TryParseGeneration1(report, timestamp100ns, out frame)
             : TryParseGeneration2Or3(model, report, timestamp100ns, out frame);
