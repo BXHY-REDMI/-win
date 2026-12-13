@@ -6,7 +6,7 @@ using MagicControl.Models;
 
 namespace MagicControl.Services;
 
-public sealed record DeviceBatteryStatus(string DeviceName, int Percentage, string InstanceId);
+public sealed record DeviceBatteryStatus(string DeviceName, int Percentage);
 
 /// <summary>
 /// Reads the battery percentage Windows exposes for connected Bluetooth device nodes.
@@ -63,7 +63,7 @@ public sealed class BluetoothBatteryService
                 timeout.CancelAfter(BatteryReadTimeout);
                 var bytesRead = await stream.ReadAsync(buffer.AsMemory(), timeout.Token).ConfigureAwait(false);
                 if (bytesRead >= 3 && buffer[0] == 0x90 && buffer[2] <= 100)
-                    return new DeviceBatteryStatus("Magic Mouse USB-C (2024)", buffer[2], device.DevicePath);
+                    return new DeviceBatteryStatus("Magic Mouse USB-C (2024)", buffer[2]);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -116,11 +116,11 @@ public sealed class BluetoothBatteryService
 
             var battery = ReadUInt32Property(instanceId, BatteryPropertyGuid, 2);
             if (battery is >= 0 and <= 100)
-                results.Add(new DeviceBatteryStatus(name, (int)battery.Value, instanceId));
+                results.Add(new DeviceBatteryStatus(name, (int)battery.Value));
         }
 
         return results
-            .GroupBy(x => x.InstanceId, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
             .Select(x => x.First())
             .ToArray();
     }
