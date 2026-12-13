@@ -11,7 +11,7 @@ static class Program
         {
             RoundTripCoordinates(0,0); RoundTripCoordinates(100,400);
             RoundTripCoordinates(-800,-1200); RoundTripCoordinates(-1100,-1589);
-            RejectTruncatedAndWrongId(); DecodeGeneration1();
+            RejectTruncatedAndWrongId(); DecodeGeneration1(); A1657EightByteMotionReportIsAccepted();
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
@@ -45,6 +45,37 @@ static class Program
         var wrong=new byte[14]; wrong[0]=0x29;
         if(TouchReportParser.TryParse(MagicMouseModel.Generation2,wrong,0,out _)) throw new Exception("Wrong report ID accepted.");
     }
+    static void A1657EightByteMotionReportIsAccepted()
+    {
+        var report = new byte[8];
+        report[0] = 0x12;
+        report[1] = 0x03;
+        BinaryPrimitives.WriteInt16LittleEndian(report.AsSpan(2, 2), -17);
+        BinaryPrimitives.WriteInt16LittleEndian(report.AsSpan(4, 2), 29);
+
+        if (!TouchReportParser.TryParse(MagicMouseModel.Generation2, report, 456, out var frame))
+            throw new Exception("The documented 8-byte A1657 motion-only report was rejected.");
+
+        Equal((short)-17, frame!.DeltaX);
+        Equal((short)29, frame.DeltaY);
+        Equal(MouseButtons.Left | MouseButtons.Right, frame.Buttons);
+        Equal(0, frame.Touches.Count);
+
+        for (var length = 9; length < 14; length++)
+        {
+            if (TouchReportParser.TryParse(
+                    MagicMouseModel.Generation2, report.AsSpan(0, 8).ToArray().Concat(new byte[length - 8]).ToArray(),
+                    0, out _))
+                throw new Exception($"Invalid {length}-byte A1657 report was accepted.");
+        }
+
+        var emptyTouchHeader = new byte[14];
+        emptyTouchHeader[0] = 0x12;
+        if (!TouchReportParser.TryParse(MagicMouseModel.Generation2, emptyTouchHeader, 0, out var emptyFrame) ||
+            emptyFrame!.Touches.Count != 0)
+            throw new Exception("The documented 14-byte zero-contact A1657 report was rejected.");
+    }
+
     static void DecodeGeneration1()
     {
         var r=new byte[14]; r[0]=0x29;
