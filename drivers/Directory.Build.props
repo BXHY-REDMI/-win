@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <!-- WDK NuGet package root must end with a slash: WDK tasks append build\\ paths. -->
-    <WDKContentRoot>$(MSBuildThisFileDirectory)packages\\Microsoft.Windows.WDK.x64.10.0.28000.3231\\</WDKContentRoot>
+    <!-- WDK NuGet package root must end with a slash: WDK tasks append build\ paths. -->
+    <WDKContentRoot>$(MSBuildThisFileDirectory)packages\Microsoft.Windows.WDK.x64.10.0.28000.3231\</WDKContentRoot>
     <ApiValidator_Enable>false</ApiValidator_Enable>
     <SkipPackageVerification>true</SkipPackageVerification>
   </PropertyGroup>
