@@ -16,6 +16,7 @@ static class Program
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
             GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite(); GestureActionMappingIsDeterministic();
+            DriverArchiveRejectsTraversalAndDuplicatePaths(); DriverArchiveExtractsValidPackage();
             Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -163,6 +164,71 @@ static class Program
         }
         catch (ArgumentOutOfRangeException) { }
     }
+
+    static void DriverArchiveRejectsTraversalAndDuplicatePaths()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "MagicControlArchiveTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var traversalZip = Path.Combine(root, "traversal.zip");
+            using (var stream = File.Create(traversalZip))
+            using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create))
+            using (var writer = new StreamWriter(archive.CreateEntry("../escape.txt").Open()))
+                writer.Write("bad");
+            var traversalOutput = Path.Combine(root, "traversal-out");
+            try
+            {
+                DriverPackageArchive.ExtractValidated(traversalZip, traversalOutput);
+                throw new Exception("Driver archive path traversal was accepted.");
+            }
+            catch (InvalidDataException) { }
+
+            var duplicateZip = Path.Combine(root, "duplicate.zip");
+            using (var stream = File.Create(duplicateZip))
+            using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(archive.CreateEntry("AMD64/driver.inf").Open())) writer.Write("one");
+                using (var writer = new StreamWriter(archive.CreateEntry("amd64/DRIVER.INF").Open())) writer.Write("two");
+            }
+            var duplicateOutput = Path.Combine(root, "duplicate-out");
+            try
+            {
+                DriverPackageArchive.ExtractValidated(duplicateZip, duplicateOutput);
+                throw new Exception("Case-colliding driver archive paths were accepted.");
+            }
+            catch (InvalidDataException) { }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    static void DriverArchiveExtractsValidPackage()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "MagicControlArchiveTests", Guid.NewGuid().ToString("N"));
+        var archivePath = Path.Combine(root, "valid.zip");
+        var output = Path.Combine(root, "output");
+        Directory.CreateDirectory(root);
+        try
+        {
+            using (var stream = File.Create(archivePath))
+            using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(archive.CreateEntry("AMD64/AmtPtpDevice.inf").Open()))
+                    writer.Write("[Version]");
+                using (var writer = new StreamWriter(archive.CreateEntry("AMD64/driver.cat").Open()))
+                    writer.Write("catalog");
+                using (var writer = new StreamWriter(archive.CreateEntry("AMD64/driver.sys").Open()))
+                    writer.Write("binary");
+            }
+
+            DriverPackageArchive.ExtractValidated(archivePath, output);
+            if (!File.Exists(Path.Combine(output, "AMD64", "AmtPtpDevice.inf")) ||
+                File.ReadAllText(Path.Combine(output, "AMD64", "driver.sys")) != "binary")
+                throw new Exception("A valid driver package did not extract correctly.");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     static void GestureActionsAreOptInByDefault()
     {
         var settings = new AppSettings();
