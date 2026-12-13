@@ -7,8 +7,8 @@
           Condition="Exists('packages\Microsoft.Windows.SDK.CPP.10.0.28000.3231\build\native\Microsoft.Windows.SDK.cpp.props')" />
   <PropertyGroup>
     <!-- WDK NuGet package root must end with a slash: WDK tasks append build\ paths. -->
-    <WDKContentRoot>$(MSBuildThisFileDirectory)packages\Microsoft.Windows.WDK.x64.10.0.28000.3231\</WDKContentRoot>
-    <StampInfToolPath>$(WDKContentRoot)c\bin\10.0.28000.0\x64\</StampInfToolPath>
+    <WDKContentRoot>$(MSBuildThisFileDirectory)packages\Microsoft.Windows.WDK.x64.10.0.28000.3231\c\</WDKContentRoot>
+    <StampInfToolPath>$(WDKContentRoot)bin\10.0.28000.0\x64\</StampInfToolPath>
     <ApiValidator_Enable>false</ApiValidator_Enable>
     <SkipPackageVerification>true</SkipPackageVerification>
   </PropertyGroup>
