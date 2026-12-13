@@ -137,6 +137,13 @@ static class Program
         if (!right[0].Keys!.SequenceEqual(new ushort[] { 0x5B, 0x11, 0x27 }))
             throw new Exception("Swipe-right mapping does not switch to the next virtual desktop.");
 
+        var up = GestureActionMapper.Map(new GestureEvent(GestureKind.SwipeUp, 0, -100, 0, 1));
+        if (!up[0].Keys!.SequenceEqual(new ushort[] { 0x5B, 0x09 }))
+            throw new Exception("Swipe-up mapping does not open Task View.");
+        var down = GestureActionMapper.Map(new GestureEvent(GestureKind.SwipeDown, 0, 100, 0, 1));
+        if (!down[0].Keys!.SequenceEqual(new ushort[] { 0x5B, 0x44 }))
+            throw new Exception("Swipe-down mapping does not show the desktop.");
+
         var scroll = GestureActionMapper.Map(new GestureEvent(GestureKind.TwoFingerScroll, 30, 40, 0, 1));
         Equal(2, scroll.Count);
         Equal(GestureActionCommandKind.VerticalWheel, scroll[0].Kind);
