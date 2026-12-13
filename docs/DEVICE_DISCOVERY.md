@@ -28,3 +28,8 @@ These are descriptor-level hints, not proof of a particular Apple product or sup
 ## Next engineering step
 
 Build a bounded input reader for carefully selected collections and validate its lifecycle, cancellation and report sizes on Windows. Add device-specific decoders only after real hardware captures and repeatable golden test vectors are available.
+
+
+## Apple vendor identifiers
+
+The discovery filter accepts Apple USB VID `0x05AC` and Apple's Bluetooth SIG vendor identifier `0x004C`. This matters because Bluetooth-connected Apple peripherals may report `0x004C` rather than the USB vendor ID. Known product-ID labels are explicitly marked as PID matches; they are identification hints, not proof of full protocol compatibility.
