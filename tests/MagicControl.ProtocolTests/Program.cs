@@ -10,7 +10,9 @@ static class Program
             RoundTripCoordinates(0,0); RoundTripCoordinates(100,400);
             RoundTripCoordinates(-800,-1200); RoundTripCoordinates(-1100,-1589);
             RejectTruncatedAndWrongId(); DecodeGeneration1();
-            Console.WriteLine("Touch protocol tests passed (6 checks)."); return 0;
+            SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
+            PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
+            Console.WriteLine("Touch protocol and gesture tests passed (11 checks)."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
@@ -45,5 +47,40 @@ static class Program
         if(!TouchReportParser.TryParse(MagicMouseModel.Generation1,r,0,out var f)) throw new Exception("MM1 report rejected.");
         Equal((short)-3,f!.DeltaX);Equal((short)5,f.DeltaY);Equal(200,f.Touches[0].X);Equal(-256,f.Touches[0].Y);
     }
+    static void SwipeIsRecognisedOnce()
+    {
+        var e=new GestureEngine(); e.Process(Frame(P(1,0,0)));
+        var g=e.Process(Frame(P(1,120,5)));
+        Equal(GestureKind.SwipeRight,g!.Kind);
+        if(e.Process(Frame(P(1,180,5))) is not null) throw new Exception("Swipe repeated before touch release.");
+        e.Process(Frame()); Equal(GestureKind.SwipeLeft,e.Process(Frame(P(1,-100,0)))?.Kind);
+    }
+    static void TwoFingerScrollUsesAccumulatedDelta()
+    {
+        var e=new GestureEngine(); e.Process(Frame(P(1,0,0),P(2,100,0)));
+        var g=e.Process(Frame(P(1,0,30),P(2,100,30)));
+        Equal(GestureKind.TwoFingerScroll,g!.Kind); Equal(30.0,g.DeltaY);
+    }
+    static void PinchIsRecognised()
+    {
+        var e=new GestureEngine(); e.Process(Frame(P(1,0,0),P(2,100,0)));
+        var g=e.Process(Frame(P(1,20,0),P(2,80,0)));
+        Equal(GestureKind.PinchIn,g!.Kind);
+        if(g.ScaleDelta >= 0) throw new Exception("Pinch-in scale delta must be negative.");
+    }
+    static void NoiseIsIgnored()
+    {
+        var e=new GestureEngine(); e.Process(Frame(P(1,0,0)));
+        if(e.Process(Frame(P(1,12,8))) is not null) throw new Exception("Sub-threshold movement emitted a gesture.");
+    }
+    static void ContactChangeResetsGesture()
+    {
+        var e=new GestureEngine(); e.Process(Frame(P(1,0,0)));
+        e.Process(Frame(P(2,200,0))); // A replacement contact establishes a new baseline.
+        if(e.Process(Frame(P(2,230,0))) is not null) throw new Exception("Old contact movement leaked into the new gesture.");
+        if(e.Process(Frame(P(2,320,0)))?.Kind != GestureKind.SwipeRight) throw new Exception("New contact did not produce its own swipe.");
+    }
+    static TouchFrame Frame(params TouchPoint[] points) => new(MagicMouseModel.Generation2,MouseButtons.None,0,0,points,Environment.TickCount64*10000);
+    static TouchPoint P(byte id,int x,int y) => new(id,x,y,30,20,10,0,0x40);
     static void Equal<T>(T expected,T actual){if(!EqualityComparer<T>.Default.Equals(expected,actual))throw new Exception($"Expected {expected}, got {actual}.");}
 }
