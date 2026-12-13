@@ -66,6 +66,17 @@
 
 官方产品页声明其 Windows 10/11 驱动经过 Microsoft cross-signing，可在 UEFI Secure Boot 开启时运行。这是本项目必须达到的安全基线；不采用 Test Mode、自签名或要求用户关闭 Secure Boot / Memory Integrity 的捷径。
 
+## 3.1 额外协议证据：2026 年 Linux HID 补丁讨论（非 Magic Utilities 内部证据）
+
+2026-07 的 Linux HID 补丁邮件列表提供了值得用于后续验证的型号级线索：
+
+- Magic Mouse 2 / Magic Trackpad 2 的电量可通过 HID Input Report 0x90 的 GET_REPORT 请求取得；蓝牙传输也会响应，但 Linux 原有电量轮询只在 USB 路径启用。
+- Magic Mouse 2 的响应格式被报告为 [report_id, status, capacity]。一个公开测试例为 90 04 5f，其中容量为 95%，而不是把状态字节 0x04 误读成 4%。
+- 蓝牙 GET_REPORT 需要可睡眠的执行上下文。Linux 补丁将轮询从 timer/atomic context 移到 delayed work；这说明 Windows 侧查询也必须有超时、串行化和设备断开取消，不能在 UI 线程或高频回调里同步轮询。
+- 另一组补丁对普通 Magic Keyboard 2021 蓝牙型号启用报告 0x90，并在该型号上测试；作者明确说明只测试了 2021 普通键盘，指纹版、数字键盘版和 2024 版尚未测试。
+- 这些补丁没有验证 2015 年 A1644，也没有证明 Windows HIDClass/Apple Bluetooth stack 会向用户态 HidD_GetInputReport 暴露相同 GET_REPORT 能力。
+
+因此，A1657 的电量研究方向应从“等待 Windows 自动提供 BatteryLevel”扩展为“检查 HID 描述符中的 Battery System / AbsoluteStateOfCharge 字段，并在准确的 Input Report 0x90 上做受限 GET_REPORT 试验”。这只是有公开协议依据的候选路径，仍须在 Windows + A1657 实机验证后才能标记支持。A1644 仍无可直接套用的同型号证据。
 ## 4. 对当前 Magic Control 的差距判断
 
 | 子系统 | 当前项目现状 | 与 Magic Utilities 的关键差距 |
@@ -98,9 +109,10 @@
 3. 验证与 Windows 输入栈、睡眠唤醒和其他键盘共存；避免只修改全局 Scancode Map。
 
 ### 阶段 D：电量和设备维护
-1. 以 A1657、A1644 的实际传输路径为准分别验证电量数据来源。
-2. 只有协议、校验和状态语义明确时才展示百分比；否则明确显示“设备未提供”，不猜数值。
-3. 加入每设备连接状态、驱动版本检查、受控重启/重装和低电量提醒。
+1. A1657：按 HID 描述符定位 Battery System / AbsoluteStateOfCharge 字段，确认 Input Report 0x90 的长度与字段偏移，再测试有超时的 GET_REPORT；公开 Linux 补丁给出了 [0x90, status, capacity] 证据，但 Windows 实机仍待验证。
+2. A1644：单独取证；不能把 2021 Magic Keyboard 的蓝牙补丁未经验证地套用到 2015 A1644。
+3. 只有协议、校验和状态语义明确时才展示百分比；否则明确显示“设备未提供”，不猜数值。
+4. 加入每设备连接状态、驱动版本检查、受控重启/重装和低电量提醒。
 
 ## 6. 验收规则
 
@@ -121,3 +133,6 @@
 - Magic Trackpad 手势表：<https://magicutilities.net/magic-trackpad/help/magic-trackpad-gestures>
 - 驱动选项与每设备重新初始化：<https://magicutilities.net/magic-mouse/help/driver-options>
 - Bluetooth 初始化设置：<https://magicutilities.net/magic-mouse/help/bluetooth-driver-settings>
+- Linux HID 2026-07 补丁：Magic Mouse 2 / Trackpad 2 蓝牙电量 GET_REPORT：<https://lists.openwall.net/linux-kernel/2026/07/14/966>
+- Linux HID 2026-07 补丁：Magic Keyboard 2021 蓝牙电量 GET_REPORT：<https://lists.openwall.net/linux-kernel/2026/07/14/963>
+- Linux HID 补丁：Magic Mouse 2 report 0x90 的状态字节与容量偏移：<https://lists.openwall.net/linux-kernel/2026/07/12/146>
