@@ -47,7 +47,7 @@ public sealed class MagicMouseModeService
 
     /// <summary>
     /// Builds the Linux-documented A1657 feature report only for the exact
-    /// Bluetooth vendor/product and a vendor collection with a 3-byte feature
+    /// Bluetooth vendor/product and a top-level collection with a 3-byte feature
     /// report. This pure method is safe to exercise in tests.
     /// </summary>
     public static bool TryBuildA1657MultitouchEnableReport(
@@ -89,7 +89,7 @@ public sealed class MagicMouseModeService
         {
             return new A1657ModeCommandResult(
                 A1657ModeCommandStatus.UnsupportedCollection,
-                "A1657 is present, but no vendor HID collection with the expected 3-byte feature report was found. No command was sent.");
+                "A1657 is present, but no A1657 HID collection with the expected 3-byte feature report was found. No command was sent.");
         }
 
         if (candidates.Length != 1)
@@ -127,7 +127,7 @@ public sealed class MagicMouseModeService
                 var error = Marshal.GetLastWin32Error();
                 return new A1657ModeCommandResult(
                     A1657ModeCommandStatus.DeviceOpenFailed,
-                    "Windows could not open the A1657 vendor HID collection for a feature report.",
+                    "Windows could not open the A1657 HID collection for a feature report.",
                     error);
             }
 
