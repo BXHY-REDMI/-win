@@ -15,7 +15,8 @@ public sealed record GestureEngineOptions(
 {
     public void Validate()
     {
-        if (SwipeThreshold <= 0 || ScrollThreshold <= 0 || PinchDistanceThreshold <= 0)
+        if (!double.IsFinite(SwipeThreshold) || !double.IsFinite(ScrollThreshold) || !double.IsFinite(PinchDistanceThreshold) ||
+            SwipeThreshold <= 0 || ScrollThreshold <= 0 || PinchDistanceThreshold <= 0)
             throw new ArgumentOutOfRangeException(nameof(GestureEngineOptions), "Gesture thresholds must be positive.");
     }
 }
@@ -28,7 +29,7 @@ public sealed class GestureEngine
 {
     private readonly GestureEngineOptions _options;
     private byte[] _contactIds = Array.Empty<byte>();
-    private double _startX, _startY, _lastX, _lastY, _startDistance, _lastDistance;
+    private double _startX, _startY, _scrollX, _scrollY, _startDistance;
     private bool _gestureLatched;
     private int _contactCount;
 
@@ -83,12 +84,11 @@ public sealed class GestureEngine
         double scrollX = cx - _startX, scrollY = cy - _startY;
         if (Math.Max(Math.Abs(cx - _startX), Math.Abs(cy - _startY)) < _options.ScrollThreshold)
         {
-            _lastX = cx; _lastY = cy;
             return null;
         }
 
         // Report incremental deltas so a held two-finger scroll can stream multiple events.
-        _startX = cx; _startY = cy; _lastX = cx; _lastY = cy; _startDistance = distance;
+        _scrollX = cx; _scrollY = cy; _startX = cx; _startY = cy;
         return new GestureEvent(GestureKind.TwoFingerScroll, scrollX, scrollY, 0, frame.Timestamp100ns);
     }
 
@@ -97,7 +97,7 @@ public sealed class GestureEngine
         _contactIds = Array.Empty<byte>();
         _contactCount = 0;
         _gestureLatched = false;
-        _startX = _startY = _lastX = _lastY = _startDistance = _lastDistance = 0;
+        _startX = _startY = _scrollX = _scrollY = _startDistance = 0;
     }
 
     private void Begin(TouchPoint[] points, byte[] ids)
@@ -105,12 +105,11 @@ public sealed class GestureEngine
         _contactIds = ids;
         _contactCount = points.Length;
         _gestureLatched = false;
-        _startX = _lastX = points.Average(p => (double)p.X);
-        _startY = _lastY = points.Average(p => (double)p.Y);
+        _startX = _scrollX = points.Average(p => (double)p.X);
+        _startY = _scrollY = points.Average(p => (double)p.Y);
         _startDistance = points.Length == 2
             ? Distance(points[0].X, points[0].Y, points[1].X, points[1].Y)
             : 0;
-        _lastDistance = _startDistance;
     }
 
     private static double Distance(double x1, double y1, double x2, double y2)
