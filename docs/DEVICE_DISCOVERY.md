@@ -4,7 +4,7 @@
 
 The desktop application enumerates present Windows HID device interfaces using SetupAPI, opens each interface with zero desired access, and reads HID attributes, descriptive strings and HID top-level collection capabilities through HidD/HidP APIs.
 
-Only interfaces whose HID attributes identify Apple (VID 0x05AC) are included. The UI displays product/manufacturer strings, VID/PID, top-level Usage Page/Usage and input/output/feature report lengths.
+Only interfaces whose HID attributes identify Apple USB VID 0x05AC or Bluetooth SIG VID 0x004C are included. This is required because Bluetooth Classic Apple peripherals may enumerate with the Bluetooth SIG vendor identifier. The UI displays product/manufacturer strings, VID/PID, top-level Usage Page/Usage and input/output/feature report lengths.
 
 ## Collection hints
 
@@ -27,7 +27,7 @@ These are descriptor-level hints, not proof of a particular Apple product or sup
 
 ## Next engineering step
 
-Build a bounded input reader for carefully selected collections and validate its lifecycle, cancellation and report sizes on Windows. Add device-specific decoders only after real hardware captures and repeatable golden test vectors are available.
+The bounded, cancellable input reader is implemented for explicitly selected mouse and touchpad collections. It intentionally discards report bytes, so it cannot support protocol reverse-engineering. A separate privacy-conscious capture path and exact-model hardware evidence are required before adding decoders.
 
 
 ## Apple vendor identifiers
