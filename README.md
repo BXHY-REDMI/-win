@@ -21,6 +21,13 @@ A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Ma
 - User preferences persisted under `%AppData%\\MagicControl\\settings.json`.
 - Windows x64 GitHub Actions build and downloadable build artifact.
 
+## Confirmed development hardware
+
+- Magic Mouse 2 A1657: Bluetooth Classic HID, VID 0x004C / PID 0x0269.
+- Magic Keyboard (1st generation) A1644, no numeric keypad: Bluetooth Classic HID, VID 0x004C / PID 0x0267.
+
+These model labels are PID-based identification hints. The application does not yet claim verified touch gestures or battery percentage for either of these two devices. The existing Apple mouse driver should be preserved while its exposed input behavior is investigated. Bluetooth Classic battery behavior must be researched separately from BLE GATT.
+
 Closing the main window hides the app in the notification area by default; use the tray menu to reopen or exit. The tray menu can enable or disable launch at sign-in for the current Windows user. Preferences are stored locally in the current user's AppData folder. The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. Input reports are read only after the user explicitly starts diagnostics for an eligible mouse or trackpad collection; raw report bytes are immediately discarded. No Feature Reports are sent and no raw report data is persisted.
 
 ## Project direction
@@ -40,7 +47,7 @@ Closing the main window hides the app in the notification area by default; use t
 4. Mouse scrolling. (Windows wheel settings and Apple driver detection; two-finger surface scrolling still requires the optional Apple-signed filter driver described in the guide)
 5. Trackpad gestures. (one-click signed Windows 11 AMD64 PTP driver install; device-level validation pending)
 6. Keyboard modifier mapping. (reversible system-wide Windows mapping; per-device remapping is not available in this user-mode build)
-7. Battery status. (Windows Bluetooth property plus characterised Magic Mouse 2024 report; other model/transport protocols require verification)
+7. Battery status. (Windows Bluetooth property plus characterised Magic Mouse 2024 report; A1657/A1644 battery protocols require verification)
 8. Exact-model gesture decoding, background operation, installer, upgrade and uninstall validation.
 
 ## Build
