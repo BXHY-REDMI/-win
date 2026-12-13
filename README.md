@@ -48,7 +48,7 @@ Closing the main window hides the app in the notification area by default; use t
 5. Trackpad gestures. (one-click signed Windows 11 AMD64 PTP driver install; device-level validation pending)
 6. Keyboard modifier mapping. (reversible system-wide Windows mapping; per-device remapping is not available in this user-mode build)
 7. Battery status. (Windows Bluetooth property plus characterised Magic Mouse 2024 report; A1657/A1644 battery protocols require verification)
-8. Exact-model gesture decoding, background operation, installer, upgrade and uninstall validation.
+8. Exact-model gesture decoding, A1657/A1644 battery protocol verification, per-device keyboard remapping, real-device acceptance and signed-driver release certification.
 
 ## Build and installation
 
