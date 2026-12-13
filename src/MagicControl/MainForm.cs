@@ -680,7 +680,9 @@ public sealed class MainForm : Form
             await _inputReader.StartAsync(device);
             _diagnosticsRunning = true;
             _diagnosticStatus.Text = MagicMouseTouchProcessor.IsSupportedDevice(device)
-                ? "A1657 decoder active. Waiting for report 0x12 touch frames; the current Apple driver may expose standard mouse reports only."
+                ? _inputReader.IsUsingFilterCapture
+                    ? "A1657 decoder active through the optional kernel-filter capture path. Waiting for report 0x12 frames."
+                    : "A1657 decoder active through direct HID reads. Waiting for report 0x12 frames; the optional signed filter is not available."
                 : "Input test running. Raw reports are counted and discarded for this device.";
             _stopDiagnosticsButton.Enabled = true;
         }
