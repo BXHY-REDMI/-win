@@ -1,0 +1,57 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=HIDClass
+ClassGuid={745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
+Provider=%Provider%
+DriverVer=12/13/2026,0.1.0.0
+CatalogFile=MagicMouseFilter.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0...18362
+
+[Models.NTamd64.10.0...18362]
+%DeviceDesc%=Install, BTHENUM\{00001124-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&0269
+
+[DestinationDirs]
+DriverCopy=13
+
+[SourceDisksNames]
+1=%DiskName%
+
+[SourceDisksFiles]
+MagicMouseFilter.sys=1
+
+[Install.NT]
+CopyFiles=DriverCopy
+
+[DriverCopy]
+MagicMouseFilter.sys
+
+[Install.NT.Services]
+AddService=MagicMouseFilter,,ServiceInstall
+
+[Install.NT.Filters]
+AddFilter=MagicMouseFilter,,FilterInstall
+
+[FilterInstall]
+FilterPosition=Lower
+
+[Install.NT.Wdf]
+KmdfService=MagicMouseFilter,WdfSection
+
+[WdfSection]
+KmdfLibraryVersion=1.33
+
+[ServiceInstall]
+DisplayName=%ServiceDesc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\MagicMouseFilter.sys
+
+[Strings]
+Provider="ZERO IMAGO"
+DeviceDesc="Magic Control A1657 HID input filter (development)"
+ServiceDesc="Magic Control A1657 HID input filter"
+DiskName="Magic Control A1657 filter driver"
