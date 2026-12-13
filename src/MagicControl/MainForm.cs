@@ -555,12 +555,16 @@ public sealed class MainForm : Form
                 .OfType<HidDeviceInfo>()
                 .ToArray();
 
-            var mouseBattery = await _batteryService.TryReadMagicMouse2024BatteryAsync(hidDevices);
-            if (mouseBattery is not null)
-                batteries.Add(mouseBattery);
+            var mouse2Battery = await _batteryService.TryReadMagicMouse2BatteryAsync(hidDevices);
+            if (mouse2Battery is not null)
+                batteries.Add(mouse2Battery);
+
+            var mouse2024Battery = await _batteryService.TryReadMagicMouse2024BatteryAsync(hidDevices);
+            if (mouse2024Battery is not null)
+                batteries.Add(mouse2024Battery);
 
             _batteryStatus.Text = batteries.Count == 0
-                ? "No battery percentage is currently exposed by Windows. Direct HID battery reading is characterised only for Magic Mouse USB-C (2024, PID 0323) when its battery collection is visible."
+                ? "No battery percentage is currently exposed. A1657 report 0x90 is an experimental read-only Bluetooth probe; USB-C Magic Mouse (2024, PID 0323) uses a separately characterised report."
                 : string.Join(Environment.NewLine, batteries
                     .GroupBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
                     .Select(x => $"{x.First().DeviceName}: {x.First().Percentage}%"));
