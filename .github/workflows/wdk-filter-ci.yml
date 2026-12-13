@@ -62,7 +62,8 @@ jobs:
           Get-ChildItem $wdk -Recurse -File |
             Where-Object { $_.Name -match "^WindowsDriver.*\\.(props|targets)$" } |
             Select-Object -ExpandProperty FullName
-          $vs = & "C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
           Write-Host "Visual Studio: $vs"
           $vc = Join-Path $vs "MSBuild/Microsoft/VC/v180"
           Write-Host "Available x64 toolsets:"
