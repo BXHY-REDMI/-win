@@ -50,9 +50,16 @@ Closing the main window hides the app in the notification area by default; use t
 7. Battery status. (Windows Bluetooth property plus characterised Magic Mouse 2024 report; A1657/A1644 battery protocols require verification)
 8. Exact-model gesture decoding, background operation, installer, upgrade and uninstall validation.
 
-## Build
+## Build and installation
 
-Pushes to `dev/**` and `main` run the Windows CI workflow. The workflow publishes a Windows x64 self-contained application artifact.
+Pushes to `dev/**` and `main` run the Windows CI workflow. The workflow builds two Windows x64 packages:
+
+- `MagicControl-Setup-win-x64.exe`: per-user installer; no administrator rights are required to install the app. It creates a Start Menu shortcut and offers an optional desktop shortcut. The app can request UAC only when installing the signed Trackpad driver or changing the machine-wide keyboard map.
+- `MagicControl-Portable-win-x64.zip`: portable single-file build.
+
+The installer preserves `%AppData%\\MagicControl` preferences when the app is uninstalled. It removes the app's own current-user startup entry. Driver packages are downloaded from their upstream publisher at runtime and are not bundled.
+
+The current app version is `0.1.0`; release packages are development builds until real-device acceptance tests are complete.
 
 ## Validation policy
 
