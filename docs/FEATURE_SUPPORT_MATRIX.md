@@ -1,0 +1,23 @@
+# Feature support and validation matrix
+
+This document distinguishes working Windows integration from device-protocol features that still require a compatible driver or model-specific evidence.
+
+| Requested feature | Current implementation | Scope and limitation |
+|---|---|---|
+| Automatic device arrival/removal | Raw Input RIDEV_DEVNOTIFY registration for mouse, keyboard and digitizer touchpad TLCs; 750 ms debounced HID rescan | Notifications are implemented in user mode. Hardware hotplug behavior still needs a real Windows device test. |
+| Magic Mouse scrolling | Windows vertical/horizontal wheel-speed settings; Apple Boot Camp two-button-click preference; Boot Camp driver presence check and external driver guide | Wheel speed is Windows-wide. Touch-surface scroll events require a compatible signed Apple driver. Multi-finger Magic Mouse gestures require a filter driver that exposes touch frames; this project does not install an unsigned or self-signed driver. |
+| Magic Trackpad gestures | Opens Windows Precision Touchpad settings and links to the signed Windows 11 PTP driver release | Windows handles standard two-/three-/four-finger gestures when the trackpad is bound to a compatible PTP driver. The external driver is GPL-2.0 and is not bundled or copied into this repository. Driver install and device compatibility must be verified on the target PC. |
+| Magic Keyboard remapping | Optional reversible Windows Scancode Map that swaps left/right Win and Alt keys; original value is backed up and can be restored | Windows Scancode Map is machine-wide, not per-device, affects every keyboard and requires sign-out/restart. The UI warns before applying it. |
+| Battery status | Reads Windows Bluetooth battery property where published; additionally probes input report 0x90 only for Magic Mouse USB-C 2024 (PID 0x0323), usage page 0xFF00, usage 0x0014 | The direct report probe has a 4-second timeout, reads no other report IDs, clears the buffer, and does not persist raw data. Other Magic Mouse/Trackpad/Keyboard models and transports are not claimed supported yet. |
+
+## Driver resources
+
+- Magic Mouse: MIT-licensed setup guide at https://github.com/lortiz5122/magic-mouse-windows-settings. Apple Boot Camp driver files remain Apple's property and are not redistributed.
+- Magic Trackpad: signed driver releases at https://github.com/vitoplantamura/MagicTrackpad2ForWindows/releases. The upstream project is GPL-2.0; no source or binaries are copied into this app.
+
+## Validation status
+
+- Windows CI validates compile and self-contained publish only.
+- No Magic device is attached to the build runner; CI cannot prove hardware behavior.
+- No unsigned driver, Windows test-signing mode, or Memory Integrity disablement is required or requested.
+- Per-model support remains gated on real hardware evidence for the exact PID, connection mode and driver stack.
