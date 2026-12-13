@@ -49,6 +49,7 @@ public sealed class BluetoothBatteryService
             SafeFileHandle? handle = null;
             FileStream? stream = null;
             var buffer = new byte[device.InputReportLength];
+            var deferredBufferClear = false;
             try
             {
                 handle = CreateFile(device.DevicePath, GenericRead,
@@ -126,6 +127,7 @@ public sealed class BluetoothBatteryService
                 {
                     handle.Dispose();
                     handle = null;
+                    deferredBufferClear = true;
                     _ = readTask.ContinueWith(_ => Array.Clear(buffer, 0, buffer.Length),
                         CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously,
                         TaskScheduler.Default);
@@ -151,7 +153,8 @@ public sealed class BluetoothBatteryService
             }
             finally
             {
-                Array.Clear(buffer, 0, buffer.Length);
+                if (!deferredBufferClear)
+                    Array.Clear(buffer, 0, buffer.Length);
                 handle?.Dispose();
             }
         }
