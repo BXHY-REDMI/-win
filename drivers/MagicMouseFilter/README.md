@@ -8,6 +8,7 @@ This is a clean-room x64 KMDF lower-filter prototype for the Bluetooth Classic A
 - Forward HID internal IOCTLs to the lower stack.
 - Observe successful `IOCTL_HID_READ_REPORT` completions.
 - Retain only report IDs `0x12` and `0x90`, with a 256-byte maximum and 32-entry bounded queue.
+- Observe the lower-stack completion result and always complete the original forwarded HID request exactly once with the original status and information.
 - Expose one read-only device interface for user-mode retrieval.
 - Drop the oldest entry on overflow; no report bytes are logged or persisted.
 
@@ -22,7 +23,7 @@ Output packet (little-endian):
 - `ULONG Sequence`
 - `UCHAR Report[256]`
 
-An empty queue returns `STATUS_NO_MORE_ENTRIES`. The .NET client/parser is in `src/MagicControl/Services/MagicMouseFilterClient.cs`; it validates the packet length and allows only report IDs `0x12` and `0x90`.
+An empty queue returns `STATUS_NO_MORE_ENTRIES`. The .NET client/parser is in `src/MagicControl/Services/MagicMouseFilterClient.cs`; it validates the packet length and allows only report IDs `0x12` and `0x90`. The A1657 diagnostic reader opens this interface opportunistically, drains captured copies while a direct HID read keeps requests active, and falls back to direct HID data if the interface is absent.
 
 ## Build
 
@@ -34,7 +35,8 @@ The output is intentionally unsigned development material: SYS, stamped INF and 
 
 - This is not yet approved for installation on any user machine.
 - The exact device-stack attachment and user-mode device-interface visibility must be verified on a disposable test system and a real A1657.
-- The companion .NET client exists and uses read-only access with polling; there is no waitable event yet.
+- The companion .NET client is integrated into A1657 diagnostics and uses read-only access with polling; there is no waitable event yet.
+- Linux's A1657 parser documents report `0x12` as either 8 bytes (motion/buttons only) or `14 + 8*N` bytes (N touch blocks). The app parser now accepts these two forms and rejects intermediate malformed lengths.
 - The kernel filter itself never writes feature reports or changes device mode. The desktop app has a separate, explicit one-shot A1657 mode request: it sends `F1 02 01` only after user confirmation and only to one exact A1657 Bluetooth HID collection with a 3-byte feature report. The request has a four-second timeout. HID transport acceptance is not proof of activation; a real `0x12` touch input report must be observed. This command is never sent automatically or to A1644.
 - The queue size/report cap and handling of cancellation, power transitions, removal, reconnect and sustained input require review and hardware testing.
 - No driver package is trusted or loadable until Microsoft Hardware Dev Center signing and the appropriate validation gates are complete.
