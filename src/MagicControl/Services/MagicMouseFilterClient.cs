@@ -33,13 +33,40 @@ public sealed class MagicMouseFilterClient : IDisposable
 
     public bool IsOpen => _handle is { IsInvalid: false, IsClosed: false };
 
-    public bool TryOpen()
+    public static bool IsUniqueSelectedDevice(
+        MagicControl.Models.HidDeviceInfo selectedDevice,
+        IReadOnlyList<MagicControl.Models.HidDeviceInfo> presentDevices)
     {
+        ArgumentNullException.ThrowIfNull(selectedDevice);
+        ArgumentNullException.ThrowIfNull(presentDevices);
+        if (!MagicControl.Protocol.MagicMouseTouchProcessor.IsSupportedDevice(selectedDevice))
+            return false;
+
+        var supported = presentDevices
+            .Where(MagicControl.Protocol.MagicMouseTouchProcessor.IsSupportedDevice)
+            .ToArray();
+        return supported.Length == 1 &&
+               string.Equals(supported[0].DevicePath, selectedDevice.DevicePath,
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+    public bool TryOpen(MagicControl.Models.HidDeviceInfo selectedDevice)
+    {
+        ArgumentNullException.ThrowIfNull(selectedDevice);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (IsOpen)
             return true;
 
         DisposeHandle();
+
+        // The private filter interface is registered on the filtered PnP node,
+        // not necessarily on the child HID collection selected by the user.
+        // Until an explicit parent-devnode mapping is available, fail closed
+        // unless exactly one A1657 mouse collection is present and selected.
+        var presentDevices = new HidDeviceDiscoveryService().ScanAppleDevices();
+        if (!IsUniqueSelectedDevice(selectedDevice, presentDevices))
+            return false;
+
         var interfaceGuid = DeviceInterfaceGuid;
         var deviceInfoSet = SetupDiGetClassDevs(
             ref interfaceGuid, IntPtr.Zero, IntPtr.Zero,
@@ -48,6 +75,7 @@ public sealed class MagicMouseFilterClient : IDisposable
             throw new Win32Exception(Marshal.GetLastWin32Error(),
                 "Unable to enumerate the Magic Control HID filter interface.");
 
+        string? uniqueInterfacePath = null;
         try
         {
             for (uint index = 0; ; index++)
@@ -87,17 +115,11 @@ public sealed class MagicMouseFilterClient : IDisposable
                     if (string.IsNullOrWhiteSpace(path))
                         continue;
 
-                    var candidate = CreateFile(
-                        path, GenericRead, FileShareRead | FileShareWrite,
-                        IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
-                    if (candidate.IsInvalid)
-                    {
-                        candidate.Dispose();
-                        continue;
-                    }
-
-                    _handle = candidate;
-                    return true;
+                    // Multiple private interfaces are ambiguous. Never drain an
+                    // arbitrary device's queue; ordinary HID reads remain the fallback.
+                    if (uniqueInterfacePath is not null)
+                        return false;
+                    uniqueInterfacePath = path;
                 }
                 finally
                 {
@@ -110,7 +132,20 @@ public sealed class MagicMouseFilterClient : IDisposable
             _ = SetupDiDestroyDeviceInfoList(deviceInfoSet);
         }
 
-        return false;
+        if (string.IsNullOrWhiteSpace(uniqueInterfacePath))
+            return false;
+
+        var candidate = CreateFile(
+            uniqueInterfacePath, GenericRead, FileShareRead | FileShareWrite,
+            IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+        if (candidate.IsInvalid)
+        {
+            candidate.Dispose();
+            return false;
+        }
+
+        _handle = candidate;
+        return true;
     }
 
     /// <summary>
