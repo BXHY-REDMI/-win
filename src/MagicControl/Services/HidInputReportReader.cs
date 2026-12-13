@@ -206,7 +206,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
                         // If no kernel-filter touch copy was available, process the
                         // direct HID read. This also supports systems without the
                         // optional, Microsoft-signed filter package.
-                        if (!capturedTouchReportSeen && bytesRead == reportLength)
+                        if (!capturedTouchReportSeen && bytesRead >= MinimumReportLength && bytesRead <= reportLength)
                         {
                             if (touchProcessor.TryProcess(
                                 buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
