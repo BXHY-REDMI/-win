@@ -46,8 +46,14 @@ public static class AppleKeyboardLayoutService
             {
                 if (!File.Exists(BackupPath))
                 {
-                    var existing = key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as byte[];
-                    var backup = new BackupState(existing is not null, existing is null ? null : Convert.ToBase64String(existing));
+                    var valueExists = key.GetValueNames().Contains(ValueName, StringComparer.OrdinalIgnoreCase);
+                    if (valueExists && key.GetValueKind(ValueName) != RegistryValueKind.Binary)
+                        throw new InvalidOperationException("An existing Scancode Map uses an unsupported registry type; no change was made.");
+
+                    var existing = valueExists
+                        ? key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as byte[]
+                        : null;
+                    var backup = new BackupState(valueExists, existing is null ? null : Convert.ToBase64String(existing));
                     Directory.CreateDirectory(Path.GetDirectoryName(BackupPath)!);
                     var temp = BackupPath + ".tmp";
                     File.WriteAllText(temp, JsonSerializer.Serialize(backup));
