@@ -6,8 +6,8 @@ using MagicControl.Models;
 namespace MagicControl.Services;
 
 /// <summary>
-/// Enumerates present HID interfaces and returns Apple (VID 0x05AC) collections
-/// with their HID top-level usage and report lengths. Does not read input reports.
+/// Enumerates present HID interfaces and returns Apple USB/Bluetooth vendor collections
+/// with their HID top-level usage and report lengths. Input reports are read only by the separate opt-in diagnostic reader.
 /// </summary>
 public sealed class HidDeviceDiscoveryService
 {
@@ -16,7 +16,8 @@ public sealed class HidDeviceDiscoveryService
     private const uint OpenExisting = 3;
     private const uint FileShareRead = 0x00000001;
     private const uint FileShareWrite = 0x00000002;
-    private const ushort AppleVendorId = 0x05AC;
+    private const ushort AppleUsbVendorId = 0x05AC;
+    private const ushort AppleBluetoothSigVendorId = 0x004C;
     private const int ErrorNoMoreItems = 259;
     private const int StringBufferBytes = 512;
     private const int HidpStatusSuccess = 0x00110000;
@@ -107,7 +108,7 @@ public sealed class HidDeviceDiscoveryService
         };
 
         if (!HidD_GetAttributes(handle, ref attributes) ||
-            attributes.VendorId != AppleVendorId)
+            !IsAppleVendorId(attributes.VendorId))
             return null;
 
         var caps = ReadCapabilities(handle);
@@ -126,6 +127,9 @@ public sealed class HidDeviceDiscoveryService
             caps.OutputReportByteLength,
             caps.FeatureReportByteLength);
     }
+
+    private static bool IsAppleVendorId(ushort vendorId) =>
+        vendorId is AppleUsbVendorId or AppleBluetoothSigVendorId;
 
     private static HidpCaps ReadCapabilities(SafeFileHandle handle)
     {
