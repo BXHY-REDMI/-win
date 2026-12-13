@@ -34,6 +34,22 @@ jobs:
           $stamp = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231/c/bin/10.0.28000.0/x64/stampinf.exe"
           if (!(Test-Path $stamp)) { throw "WDK NuGet package did not provide the x64 stampinf.exe at the expected path." }
           Write-Host "stampinf: $((Resolve-Path $stamp).Path)"
+          $wdk = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231"
+          $ntddk = Get-ChildItem $wdk -Recurse -Filter "ntddk.h" |
+            Where-Object { $_.Directory.Name -eq "km" } | Select-Object -First 1
+          if (!$ntddk) { throw "WDK NuGet package did not provide ntddk.h in a km include directory." }
+          $wdf = Get-ChildItem $wdk -Recurse -Filter "wdf.h" |
+            Where-Object { $_.FullName -match "[\\/]kmdf[\\/]1\.31[\\/]" } | Select-Object -First 1
+          if (!$wdf) { throw "WDK NuGet package did not provide KMDF 1.31 wdf.h." }
+          $includeRoot = Split-Path $ntddk.DirectoryName -Parent
+          $shared = Join-Path $includeRoot "shared"
+          if (!(Test-Path $shared)) { throw "WDK shared include directory is missing: $shared" }
+          "WDK_KERNEL_INCLUDE=$($ntddk.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WDK_SHARED_INCLUDE=$shared" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WDK_WDF_INCLUDE=$($wdf.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "WDK kernel include: $($ntddk.DirectoryName)"
+          Write-Host "WDK shared include: $shared"
+          Write-Host "WDK KMDF include: $($wdf.DirectoryName)"
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
