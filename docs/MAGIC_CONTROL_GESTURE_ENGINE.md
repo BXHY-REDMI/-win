@@ -12,7 +12,7 @@ The engine tracks contact IDs, establishes a fresh baseline when contacts change
 
 ## Safety and integration boundary
 
-This is a pure in-process recognition component. It does not open HID devices, inject mouse or keyboard input, change Windows settings, or install a driver. It is not yet connected to the live A1657 touch-report stream. The existing diagnostic reader intentionally discards report bytes, and the current Apple driver does not expose the required raw multitouch stream to the application.
+This is a pure in-process recognition component. It does not inject mouse or keyboard input, change Windows settings, or install a driver. The HID reader now passes reports from the exact A1657 mouse collection into a model-gated parser/gesture bridge in memory and clears each raw buffer. The bridge is active only when the driver supplies report 0x12 touch frames. The existing Apple driver may not expose the required raw multitouch stream, so live hardware gesture recognition remains unverified and likely requires the project's own signed lower-filter driver.
 
 Thresholds are expressed in decoded surface-coordinate units, not physical millimetres. Defaults are conservative starting values and require real-device calibration before being exposed as user-facing settings.
 
