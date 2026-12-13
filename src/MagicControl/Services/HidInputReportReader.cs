@@ -122,6 +122,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
                 if (bytesRead <= 0)
                     break;
 
+                Array.Clear(buffer, 0, bytesRead);
                 readOperations++;
                 RaiseReportRead(new HidInputReportEventArgs(
                     readOperations,
