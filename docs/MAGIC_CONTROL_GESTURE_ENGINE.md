@@ -23,3 +23,11 @@ The protocol regression console covers parser coordinate decoding and malformed 
 ## Windows action mapping
 
 The desktop app now includes an explicit, persisted opt-in switch for Windows gesture actions. When enabled, left/right swipes switch virtual desktops, up opens Task View, down shows the desktop, two-finger movement injects vertical/horizontal wheel input, and pinch injects Ctrl+wheel zoom. The switch is off by default; recognition and diagnostic display remain available without input injection. The action mappings are currently fixed defaults rather than a customizable per-gesture editor.
+
+## Regression hardening
+
+The recognizer keeps the original two-contact distance baseline independent from the incremental scroll baseline. This prevents a sequence of small finger-spread changes interleaved with scrolling from continually resetting the pinch threshold. Gesture thresholds must be finite and positive. Regression coverage now includes pinch recognition after multiple scroll emissions and rejection of NaN thresholds.
+
+## A1657 input diagnostics
+
+The HID reader exposes aggregate counters only: total reports read, A1657 reports decoded as touch frames, and reports rejected by the touch parser. It does not display, log, or persist raw report bytes. These counters can show whether the current driver is supplying the parser's expected report format, but a zero decode count does not distinguish an unsupported report descriptor from a missing multitouch-mode switch.
