@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MagicControl.Models;
+using MagicControl.Protocol;
 using MagicControl.Services;
 
 namespace MagicControl;
