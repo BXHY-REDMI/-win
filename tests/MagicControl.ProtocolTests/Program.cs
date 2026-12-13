@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using MagicControl.Protocol;
+using MagicControl.Models;
 
 static class Program
 {
@@ -12,7 +13,8 @@ static class Program
             RejectTruncatedAndWrongId(); DecodeGeneration1();
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
-            Console.WriteLine("Touch protocol and gesture tests passed (11 checks)."); return 0;
+            A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
+            Console.WriteLine("Touch protocol, gesture, and A1657 pipeline tests passed (13 checks)."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
@@ -79,6 +81,35 @@ static class Program
         e.Process(Frame(P(2,200,0))); // A replacement contact establishes a new baseline.
         if(e.Process(Frame(P(2,230,0))) is not null) throw new Exception("Old contact movement leaked into the new gesture.");
         if(e.Process(Frame(P(2,320,0)))?.Kind != GestureKind.SwipeRight) throw new Exception("New contact did not produce its own swipe.");
+    }
+    static void A1657ProcessorDecodesAndRecognisesSwipe()
+    {
+        var device = new HidDeviceInfo("Magic Mouse 2", "Apple", 0x004C, 0x0269,
+            @"\\?\hid#test", 0x01, 0x02, 22, 0, 0);
+        var processor = new MagicMouseTouchProcessor(device);
+        if (!processor.TryProcess(ReportWithContact(0), 100, out var first, out var firstGesture))
+            throw new Exception("A1657 touch report was not decoded.");
+        if (first!.Touches.Count != 1 || firstGesture is not null)
+            throw new Exception("Unexpected first-frame pipeline output.");
+        if (!processor.TryProcess(ReportWithContact(140), 200, out _, out var gesture))
+            throw new Exception("Second A1657 touch report was not decoded.");
+        Equal(GestureKind.SwipeRight, gesture!.Kind);
+    }
+    static void OtherDevicesAreRejected()
+    {
+        var keyboard = new HidDeviceInfo("Magic Keyboard", "Apple", 0x004C, 0x0267,
+            @"\\?\hid#keyboard", 0x01, 0x06, 8, 0, 0);
+        if (MagicMouseTouchProcessor.IsSupportedDevice(keyboard))
+            throw new Exception("Keyboard collection was incorrectly accepted as a mouse touch source.");
+        var wrongMouse = keyboard with { ProductId = 0x0267, Usage = 0x02 };
+        if (MagicMouseTouchProcessor.IsSupportedDevice(wrongMouse))
+            throw new Exception("Unrelated Apple device was incorrectly accepted as A1657.");
+    }
+    static byte[] ReportWithContact(int x)
+    {
+        var report = new byte[22]; report[0] = 0x12;
+        Encode12Bit(x, 0, report.AsSpan(14, 8));
+        return report;
     }
     static TouchFrame Frame(params TouchPoint[] points) => new(MagicMouseModel.Generation2,MouseButtons.None,0,0,points,Environment.TickCount64*10000);
     static TouchPoint P(byte id,int x,int y) => new(id,x,y,30,20,10,0,0x40);
