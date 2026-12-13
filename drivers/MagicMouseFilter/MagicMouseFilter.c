@@ -85,22 +85,27 @@ MagicEvtReadReportCompletion(
 
     UNREFERENCED_PARAMETER(Target);
 
-    if (!NT_SUCCESS(Params->IoStatus.Status) ||
-        transferred < 2 ||
-        transferred > MAGIC_REPORT_MAX)
-        return;
+    // This routine observes a forwarded request; it must always complete the
+    // original request exactly once with the lower driver's original result.
+    // The completion parameters are valid for IoStatus because the request
+    // was formatted with WdfRequestFormatRequestUsingCurrentType.
+    if (NT_SUCCESS(Params->IoStatus.Status) &&
+        transferred >= 2 &&
+        transferred <= MAGIC_REPORT_MAX &&
+        NT_SUCCESS(WdfRequestRetrieveOutputBuffer(
+            Request, 2, &outputBuffer, &outputLength)) &&
+        transferred <= outputLength)
+    {
+        MagicStoreReport(
+            (WDFDEVICE)Context,
+            (const UCHAR*)outputBuffer,
+            (ULONG)transferred);
+    }
 
-    // HIDCLASS supplies IOCTL_HID_READ_REPORT through UserBuffer even though
-    // this internal IOCTL is METHOD_NEITHER. WDF performs the required type
-    // checks and buffer retrieval for the current request contract.
-    if (!NT_SUCCESS(WdfRequestRetrieveOutputBuffer(
-            Request, 2, &outputBuffer, &outputLength)))
-        return;
-
-    if (transferred > outputLength)
-        return;
-
-    MagicStoreReport((WDFDEVICE)Context, (const UCHAR*)outputBuffer, (ULONG)transferred);
+    WdfRequestCompleteWithInformation(
+        Request,
+        Params->IoStatus.Status,
+        Params->IoStatus.Information);
 }
 
 VOID
