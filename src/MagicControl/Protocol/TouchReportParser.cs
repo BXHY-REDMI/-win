@@ -29,10 +29,18 @@ public static class TouchReportParser
     private static bool TryParseGeneration2Or3(MagicMouseModel model, ReadOnlySpan<byte> r, long ts, out TouchFrame? frame)
     {
         frame = null;
-        if (r.Length < Mm2HeaderLength || r[0] != 0x12 || (r.Length - Mm2HeaderLength) % TouchBlockLength != 0) return false;
-        short dx = BinaryPrimitives.ReadInt16LittleEndian(r.Slice(2,2));
-        short dy = BinaryPrimitives.ReadInt16LittleEndian(r.Slice(4,2));
-        frame = new TouchFrame(model, (MouseButtons)(r[1] & 0x03), dx, dy, ParseTouches(r[Mm2HeaderLength..]), ts);
+        // Linux hid-magicmouse documents the A1657/Magic Mouse 2 report as
+        // either an 8-byte buttons/motion-only packet or 14 + 8*N bytes
+        // containing the device header and N touch contacts.
+        if (r[0] != 0x12 ||
+            (r.Length != 8 &&
+             (r.Length < Mm2HeaderLength || (r.Length - Mm2HeaderLength) % TouchBlockLength != 0)))
+            return false;
+
+        short dx = BinaryPrimitives.ReadInt16LittleEndian(r.Slice(2, 2));
+        short dy = BinaryPrimitives.ReadInt16LittleEndian(r.Slice(4, 2));
+        var touchData = r.Length == 8 ? ReadOnlySpan<byte>.Empty : r[Mm2HeaderLength..];
+        frame = new TouchFrame(model, (MouseButtons)(r[1] & 0x03), dx, dy, ParseTouches(touchData), ts);
         return true;
     }
 
