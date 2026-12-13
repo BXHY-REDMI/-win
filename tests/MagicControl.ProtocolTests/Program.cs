@@ -17,7 +17,7 @@ static class Program
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
             GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite(); GestureActionMappingIsDeterministic();
             DriverArchiveRejectsTraversalAndDuplicatePaths(); DriverArchiveExtractsValidPackage();
-            MagicMouseFilterPacketIsValidated(); A1657ModeReportIsStrictlyTargeted();
+            MagicMouseFilterPacketIsValidated(); FilterCaptureRequiresUniqueSelectedA1657(); A1657ModeReportIsStrictlyTargeted();
             Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -226,6 +226,23 @@ static class Program
         BinaryPrimitives.WriteUInt32LittleEndian(oversized.AsSpan(0, 4), 257);
         if (MagicMouseFilterClient.TryParsePacket(oversized, (uint)oversized.Length, out _))
             throw new Exception("An oversized HID report was accepted.");
+    }
+
+    static void FilterCaptureRequiresUniqueSelectedA1657()
+    {
+        var selected = new HidDeviceInfo(
+            "Magic Mouse 2", "Apple", 0x004C, 0x0269,
+            @"\\\\?\\hid#A1657-selected", 0x01, 0x02, 22, 0, 0);
+        if (!MagicMouseFilterClient.IsUniqueSelectedDevice(selected, new[] { selected }))
+            throw new Exception("A single selected A1657 mouse collection was not accepted for filter capture.");
+
+        var other = selected with { DevicePath = @"\\\\?\\hid#A1657-other" };
+        if (MagicMouseFilterClient.IsUniqueSelectedDevice(selected, new[] { selected, other }))
+            throw new Exception("Filter capture was allowed with multiple A1657 mouse collections.");
+
+        var keyboard = selected with { ProductId = 0x0267, Usage = 0x06 };
+        if (MagicMouseFilterClient.IsUniqueSelectedDevice(keyboard, new[] { keyboard }))
+            throw new Exception("Filter capture was allowed for a keyboard collection.");
     }
 
     static void A1657ModeReportIsStrictlyTargeted()
