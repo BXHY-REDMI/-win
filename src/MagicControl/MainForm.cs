@@ -116,9 +116,9 @@ public sealed class MainForm : Form
         ConfigureButton(_applyMouseSettings, "Apply mouse settings", new Point(330, 100), 150);
         mouseGroup.Controls.Add(_applyMouseSettings);
         _applyMouseSettings.Click += (_, _) => ApplyMouseSettings();
-        ConfigureButton(_mouseDriverGuideButton, "Mouse driver guide", new Point(16, 132), 170);
+        ConfigureButton(_mouseDriverGuideButton, "Mouse scroll driver guide", new Point(16, 132), 170);
         mouseGroup.Controls.Add(_mouseDriverGuideButton);
-        _mouseDriverGuideButton.Click += (_, _) => OpenExternal("https://github.com/lortiz5122/magic-mouse-windows-settings");
+        _mouseDriverGuideButton.Click += (_, _) => OpenExternal("https://drivers.magictray.app/install.html");
 
         var trackpadGroup = CreateGroup("Magic Trackpad", new Point(548, 414), new Size(520, 168));
         _trackpadDriverStatus.AutoSize = true;
@@ -128,7 +128,7 @@ public sealed class MainForm : Form
         ConfigureButton(_openTouchpadSettings, "Configure Windows gestures", new Point(16, 100), 220);
         trackpadGroup.Controls.Add(_openTouchpadSettings);
         _openTouchpadSettings.Click += (_, _) => WindowsInputSettingsService.OpenTouchpadSettings();
-        ConfigureButton(_trackpadDriverButton, "Get signed PTP driver", new Point(250, 100), 220);
+        ConfigureButton(_trackpadDriverButton, "Install signed PTP driver", new Point(250, 100), 220);
         trackpadGroup.Controls.Add(_trackpadDriverButton);
         _trackpadDriverButton.Click += async (_, _) => await InstallTrackpadDriverAsync();
 
@@ -302,7 +302,7 @@ public sealed class MainForm : Form
         var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
         _mouseDriverStatus.Text = mouseDriver
             ? "Apple Boot Camp mouse driver detected. Scroll speed and two-button click can be configured below."
-            : "Apple Boot Camp mouse driver not detected. Windows scroll speed can be set here; touch-surface scrolling requires a compatible signed Apple driver.";
+            : "Apple scroll filter not detected. Wheel speed can be set here; two-finger surface scrolling needs Apple's signed filter driver. The guide explains its Fast Startup and reboot requirements.";
         _twoButtonClick.Enabled = mouseDriver;
 
         var ptp = _inputSettings.IsPrecisionTouchpadEnabled;
