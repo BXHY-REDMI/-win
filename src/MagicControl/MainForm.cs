@@ -5,19 +5,38 @@ namespace MagicControl;
 
 public sealed class MainForm : Form
 {
+    private const int WmInputDeviceChange = 0x00FE;
+    private const int DeviceArrival = 1;
+    private const int DeviceRemoval = 2;
+
     private readonly HidDeviceDiscoveryService _discovery = new();
     private readonly HidInputReportReader _inputReader = new();
+    private readonly WindowsInputSettingsService _inputSettings = new();
+    private readonly BluetoothBatteryService _batteryService = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private readonly ListView _deviceList = new();
     private readonly Label _status = new();
     private readonly Label _diagnosticStatus = new();
+    private readonly Label _mouseDriverStatus = new();
+    private readonly Label _trackpadDriverStatus = new();
+    private readonly Label _batteryStatus = new();
     private readonly Button _scanButton = new();
     private readonly Button _startDiagnosticsButton = new();
     private readonly Button _stopDiagnosticsButton = new();
+    private readonly NumericUpDown _verticalScrollLines = new();
+    private readonly NumericUpDown _horizontalScrollLines = new();
+    private readonly CheckBox _twoButtonClick = new();
+    private readonly Button _applyMouseSettings = new();
+    private readonly Button _openTouchpadSettings = new();
+    private readonly Button _applyKeyboardLayout = new();
+    private readonly Button _restoreKeyboardLayout = new();
     private readonly NotifyIcon _trayIcon = new();
     private readonly ToolStripMenuItem _startupMenuItem = new("Start with Windows");
     private readonly ToolStripMenuItem _minimizeMenuItem = new("Close to notification area");
+    private readonly System.Windows.Forms.Timer _deviceRefreshTimer = new() { Interval = 750 };
+    private readonly System.Windows.Forms.Timer _batteryRefreshTimer = new() { Interval = 60000 };
     private bool _diagnosticsRunning;
+    private bool _scanRunning;
     private bool _allowClose;
     private bool _shutdownStarted;
     private readonly bool _startHidden;
@@ -27,66 +46,104 @@ public sealed class MainForm : Form
         _startHidden = startHidden;
         Text = "Magic Control";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(980, 680);
+        MinimumSize = new Size(1060, 800);
+        ClientSize = new Size(1100, 840);
         BackColor = Color.FromArgb(18, 20, 25);
         ForeColor = Color.FromArgb(238, 240, 244);
-        Font = new Font("Segoe UI", 10F);
+        Font = new Font("Segoe UI", 9.5F);
 
         var title = new Label
         {
             Text = "Magic Control",
             AutoSize = true,
             Font = new Font("Segoe UI Semibold", 22F, FontStyle.Bold),
-            Location = new Point(32, 24)
+            Location = new Point(28, 18)
         };
 
         _status.AutoSize = true;
         _status.ForeColor = Color.FromArgb(170, 178, 190);
-        _status.Location = new Point(36, 78);
+        _status.Location = new Point(32, 62);
         _status.Text = "Ready. Connect an Apple device and scan.";
 
-        ConfigureButton(_scanButton, "Scan devices", new Point(32, 116), 150);
-        _scanButton.BackColor = Color.FromArgb(48, 104, 190);
+        ConfigureButton(_scanButton, "Scan devices", new Point(28, 92), 140);
         _scanButton.Click += async (_, _) => await ScanDevicesAsync();
-
-        ConfigureButton(_startDiagnosticsButton, "Start input test", new Point(198, 116), 160);
+        ConfigureButton(_startDiagnosticsButton, "Start input test", new Point(182, 92), 150);
         _startDiagnosticsButton.Click += async (_, _) => await StartDiagnosticsAsync();
-
-        ConfigureButton(_stopDiagnosticsButton, "Stop", new Point(372, 116), 100);
-        _stopDiagnosticsButton.BackColor = Color.FromArgb(75, 79, 88);
+        ConfigureButton(_stopDiagnosticsButton, "Stop test", new Point(346, 92), 100);
         _stopDiagnosticsButton.Enabled = false;
-        _stopDiagnosticsButton.Click += async (_, _) => await StopDiagnosticsAsync();
-
-        _deviceList.Location = new Point(32, 174);
-        _deviceList.Size = new Size(900, 350);
-        _deviceList.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        _stopDiagnosticsButton.BackColor = Color.FromArgb(75, 79, 88);
+        
+        _deviceList.Location = new Point(28, 146);
+        _deviceList.Size = new Size(1040, 250);
+        _deviceList.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         _deviceList.View = View.Details;
         _deviceList.FullRowSelect = true;
         _deviceList.GridLines = true;
         _deviceList.MultiSelect = false;
         _deviceList.BackColor = Color.FromArgb(29, 33, 41);
         _deviceList.ForeColor = Color.FromArgb(238, 240, 244);
-        _deviceList.Columns.Add("Device", 220);
+        _deviceList.Columns.Add("Device", 250);
         _deviceList.Columns.Add("Collection", 180);
         _deviceList.Columns.Add("VID:PID", 100);
-        _deviceList.Columns.Add("HID Usage", 160);
-        _deviceList.Columns.Add("Report bytes (in/out/feature)", 220);
+        _deviceList.Columns.Add("HID Usage", 170);
+        _deviceList.Columns.Add("Report bytes (in/out/feature)", 260);
         _deviceList.SelectedIndexChanged += (_, _) => UpdateDiagnosticButtons();
+
+        var mouseGroup = CreateGroup("Magic Mouse", new Point(28, 414), new Size(500, 168));
+        _mouseDriverStatus.AutoSize = true;
+        _mouseDriverStatus.Location = new Point(16, 28);
+        _mouseDriverStatus.MaximumSize = new Size(460, 0);
+        mouseGroup.Controls.Add(_mouseDriverStatus);
+
+        AddLabel(mouseGroup, "Vertical scroll lines", new Point(16, 66));
+        ConfigureNumeric(_verticalScrollLines, new Point(160, 62), 0, 100);
+        _verticalScrollLines.Value = Math.Clamp(_inputSettings.VerticalScrollLines, 0, 100);
+        mouseGroup.Controls.Add(_verticalScrollLines);
+        AddLabel(mouseGroup, "Horizontal scroll", new Point(260, 66));
+        ConfigureNumeric(_horizontalScrollLines, new Point(390, 62), 0, 100);
+        _horizontalScrollLines.Value = Math.Clamp(_inputSettings.HorizontalScrollCharacters, 0, 100);
+        mouseGroup.Controls.Add(_horizontalScrollLines);
+
+        _twoButtonClick.Text = "Enable Apple two-button click (Boot Camp driver)";
+        _twoButtonClick.AutoSize = true;
+        _twoButtonClick.Location = new Point(16, 104);
+        _twoButtonClick.Checked = _inputSettings.IsAppleTwoButtonClickEnabled;
+        _twoButtonClick.Enabled = _inputSettings.IsAppleWirelessMouseDriverInstalled;
+        mouseGroup.Controls.Add(_twoButtonClick);
+        ConfigureButton(_applyMouseSettings, "Apply mouse settings", new Point(330, 100), 150);
+        mouseGroup.Controls.Add(_applyMouseSettings);
+        _applyMouseSettings.Click += (_, _) => ApplyMouseSettings();
+
+        var trackpadGroup = CreateGroup("Magic Trackpad", new Point(548, 414), new Size(520, 168));
+        _trackpadDriverStatus.AutoSize = true;
+        _trackpadDriverStatus.Location = new Point(16, 28);
+        _trackpadDriverStatus.MaximumSize = new Size(480, 0);
+        trackpadGroup.Controls.Add(_trackpadDriverStatus);
+        ConfigureButton(_openTouchpadSettings, "Configure Windows gestures", new Point(16, 100), 220);
+        trackpadGroup.Controls.Add(_openTouchpadSettings);
+        _openTouchpadSettings.Click += (_, _) => WindowsInputSettingsService.OpenTouchpadSettings();
+
+        var keyboardGroup = CreateGroup("Magic Keyboard", new Point(28, 596), new Size(500, 150));
+        AddLabel(keyboardGroup, "Apple modifier layout: swaps Command/Option behavior (Win/Alt).", new Point(16, 28));
+        AddLabel(keyboardGroup, "Windows applies this to ALL keyboards; sign out or restart afterward.", new Point(16, 52));
+        ConfigureButton(_applyKeyboardLayout, "Apply Apple modifier layout", new Point(16, 92), 220);
+        ConfigureButton(_restoreKeyboardLayout, "Restore previous layout", new Point(250, 92), 220);
+        keyboardGroup.Controls.Add(_applyKeyboardLayout);
+        keyboardGroup.Controls.Add(_restoreKeyboardLayout);
+        _applyKeyboardLayout.Click += (_, _) => ApplyKeyboardLayout();
+        _restoreKeyboardLayout.Click += (_, _) => RestoreKeyboardLayout();
+
+        var batteryGroup = CreateGroup("Battery", new Point(548, 596), new Size(520, 150));
+        _batteryStatus.AutoSize = true;
+        _batteryStatus.MaximumSize = new Size(480, 0);
+        _batteryStatus.Location = new Point(16, 28);
+        _batteryStatus.Text = "Checking Windows battery information…";
+        batteryGroup.Controls.Add(_batteryStatus);
 
         _diagnosticStatus.AutoSize = true;
         _diagnosticStatus.ForeColor = Color.FromArgb(170, 190, 210);
-        _diagnosticStatus.Location = new Point(36, 540);
-        _diagnosticStatus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        _diagnosticStatus.Location = new Point(32, 770);
         _diagnosticStatus.Text = "Input test is idle. Select a mouse or trackpad collection to begin.";
-
-        var note = new Label
-        {
-            Text = "The input test counts read operations and byte lengths only. Raw reports are discarded; keyboard input is never captured.",
-            AutoSize = true,
-            ForeColor = Color.FromArgb(170, 178, 190),
-            Location = new Point(36, 578),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
-        };
 
         Controls.Add(title);
         Controls.Add(_status);
@@ -94,18 +151,55 @@ public sealed class MainForm : Form
         Controls.Add(_startDiagnosticsButton);
         Controls.Add(_stopDiagnosticsButton);
         Controls.Add(_deviceList);
+        Controls.Add(mouseGroup);
+        Controls.Add(trackpadGroup);
+        Controls.Add(keyboardGroup);
+        Controls.Add(batteryGroup);
         Controls.Add(_diagnosticStatus);
-        Controls.Add(note);
 
         InitializeTrayIcon();
+        RefreshFeatureStatus();
         _inputReader.ReportRead += InputReader_ReportRead;
         _inputReader.ReadError += InputReader_ReadError;
+        _deviceRefreshTimer.Tick += async (_, _) =>
+        {
+            _deviceRefreshTimer.Stop();
+            if (!_shutdownStarted && !_scanRunning)
+            {
+                _status.Text = "Device connection changed. Refreshing device list…";
+                await ScanDevicesAsync();
+            }
+        };
+        _batteryRefreshTimer.Tick += async (_, _) => await RefreshBatteryStatusAsync();
+        _batteryRefreshTimer.Start();
         FormClosing += MainForm_FormClosing;
-        Shown += (_, _) =>
+        Shown += async (_, _) =>
         {
             if (_startHidden)
                 HideToTray();
+            await ScanDevicesAsync();
+            await RefreshBatteryStatusAsync();
         };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        var failures = RawInputDeviceNotifications.Register(Handle);
+        if (failures.Count > 0)
+            _status.Text = "Automatic device notifications unavailable for: " + string.Join(", ", failures);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmInputDeviceChange &&
+            (m.WParam.ToInt32() == DeviceArrival || m.WParam.ToInt32() == DeviceRemoval))
+        {
+            _deviceRefreshTimer.Stop();
+            _deviceRefreshTimer.Start();
+        }
+
+        base.WndProc(ref m);
     }
 
     private void InitializeTrayIcon()
@@ -151,6 +245,136 @@ public sealed class MainForm : Form
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
     }
 
+    private static GroupBox CreateGroup(string title, Point location, Size size)
+    {
+        return new GroupBox
+        {
+            Text = title,
+            Location = location,
+            Size = size,
+            ForeColor = Color.FromArgb(220, 226, 236),
+            BackColor = Color.FromArgb(23, 26, 32),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left
+        };
+    }
+
+    private static void AddLabel(Control parent, string text, Point location)
+    {
+        parent.Controls.Add(new Label
+        {
+            Text = text,
+            AutoSize = true,
+            ForeColor = Color.FromArgb(180, 188, 200),
+            Location = location
+        });
+    }
+
+    private static void ConfigureNumeric(NumericUpDown control, Point location, int minimum, int maximum)
+    {
+        control.Location = location;
+        control.Size = new Size(76, 26);
+        control.Minimum = minimum;
+        control.Maximum = maximum;
+    }
+
+    private static void ConfigureButton(Button button, string text, Point location, int width)
+    {
+        button.Text = text;
+        button.Location = location;
+        button.Size = new Size(width, 34);
+        button.FlatStyle = FlatStyle.Flat;
+        button.BackColor = Color.FromArgb(48, 104, 190);
+        button.ForeColor = Color.White;
+        button.FlatAppearance.BorderSize = 0;
+    }
+
+    private void RefreshFeatureStatus()
+    {
+        var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
+        _mouseDriverStatus.Text = mouseDriver
+            ? "Apple Boot Camp mouse driver detected. Scroll speed and two-button click can be configured below."
+            : "Apple Boot Camp mouse driver not detected. Windows scroll speed can be set here; touch-surface scrolling requires a compatible signed Apple driver.";
+        _twoButtonClick.Enabled = mouseDriver;
+
+        var ptp = _inputSettings.IsPrecisionTouchpadEnabled;
+        _trackpadDriverStatus.Text = ptp
+            ? "Windows Precision Touchpad is enabled. Configure native multi-finger gestures below."
+            : "Windows Precision Touchpad is not enabled. Install a compatible signed Magic Trackpad PTP driver to unlock native gestures.";
+        _restoreKeyboardLayout.Enabled = AppleKeyboardLayoutService.IsAppleLayoutBackupAvailable;
+    }
+
+    private void ApplyMouseSettings()
+    {
+        try
+        {
+            _inputSettings.SetVerticalScrollLines((int)_verticalScrollLines.Value);
+            _inputSettings.SetHorizontalScrollCharacters((int)_horizontalScrollLines.Value);
+            if (_inputSettings.IsAppleWirelessMouseDriverInstalled)
+                _inputSettings.SetAppleTwoButtonClick(_twoButtonClick.Checked);
+
+            MessageBox.Show(this,
+                "Windows scroll speed was updated. Scroll speed is a Windows-wide setting. Apple two-button click is stored in the Boot Camp driver preferences.",
+                "Mouse settings applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            RefreshFeatureStatus();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Unable to apply mouse settings",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ApplyKeyboardLayout()
+    {
+        var answer = MessageBox.Show(this,
+            "This changes the Windows Scancode Map for the entire PC, not just the Magic Keyboard. It swaps the Windows and Alt modifier keys on every keyboard and requires sign-out or restart. Your previous mapping will be backed up for restoration. Continue?",
+            "Apply system-wide keyboard layout", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+        if (answer != DialogResult.Yes)
+            return;
+
+        try
+        {
+            AppleKeyboardLayoutService.LaunchElevatedWorker("--apply-apple-keymap");
+            MessageBox.Show(this, "The mapping was submitted with administrator approval. Sign out or restart Windows for it to take effect.",
+                "Keyboard layout", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            RefreshFeatureStatus();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // The user cancelled the UAC prompt.
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Keyboard mapping failed",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void RestoreKeyboardLayout()
+    {
+        if (MessageBox.Show(this,
+            "Restore the keyboard mapping that was saved before Magic Control changed it? This also affects every keyboard and requires sign-out or restart.",
+            "Restore keyboard layout", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        try
+        {
+            AppleKeyboardLayoutService.LaunchElevatedWorker("--restore-apple-keymap");
+            MessageBox.Show(this, "The previous mapping was restored. Sign out or restart Windows for it to take effect.",
+                "Keyboard layout", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            RefreshFeatureStatus();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // The user cancelled the UAC prompt.
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Keyboard restore failed",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
     private void HideToTray()
     {
         Hide();
@@ -173,44 +397,41 @@ public sealed class MainForm : Form
 
         _shutdownStarted = true;
         Enabled = false;
+        _deviceRefreshTimer.Stop();
+        _batteryRefreshTimer.Stop();
         await _inputReader.DisposeAsync();
         _allowClose = true;
         _trayIcon.Visible = false;
         Close();
     }
 
-    private static void ConfigureButton(Button button, string text, Point location, int width)
-    {
-        button.Text = text;
-        button.Location = location;
-        button.Size = new Size(width, 38);
-        button.FlatStyle = FlatStyle.Flat;
-        button.BackColor = Color.FromArgb(48, 104, 190);
-        button.ForeColor = Color.White;
-        button.FlatAppearance.BorderSize = 0;
-    }
-
     private async Task ScanDevicesAsync()
     {
+        if (_scanRunning || _shutdownStarted)
+            return;
+
+        _scanRunning = true;
         _scanButton.Enabled = false;
         _startDiagnosticsButton.Enabled = false;
         _status.Text = "Scanning Windows HID interfaces…";
-        _deviceList.Items.Clear();
 
         try
         {
             await _inputReader.StopAsync();
             _diagnosticsRunning = false;
             _stopDiagnosticsButton.Enabled = false;
-
             var devices = await Task.Run(_discovery.ScanAppleDevices);
+            _deviceList.BeginUpdate();
+            _deviceList.Items.Clear();
             foreach (var device in devices)
                 AddDevice(device);
+            _deviceList.EndUpdate();
 
             _status.Text = devices.Count == 0
                 ? "Scan complete. No Apple HID devices were found."
-                : $"Scan complete. Found {devices.Count} Apple HID interface(s).";
+                : $"Scan complete. Found {devices.Count} Apple HID collection(s).";
             _diagnosticStatus.Text = "Input test is idle. Select a mouse or trackpad collection to begin.";
+            RefreshFeatureStatus();
         }
         catch (Exception ex)
         {
@@ -218,8 +439,27 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _scanRunning = false;
             _scanButton.Enabled = true;
             UpdateDiagnosticButtons();
+        }
+    }
+
+    private async Task RefreshBatteryStatusAsync()
+    {
+        if (_shutdownStarted)
+            return;
+
+        try
+        {
+            var batteries = await Task.Run(_batteryService.ReadAppleDeviceBatteries);
+            _batteryStatus.Text = batteries.Count == 0
+                ? "No percentage is currently exposed by Windows for the detected Apple devices. Battery reporting depends on the connected transport and driver."
+                : string.Join(Environment.NewLine, batteries.Select(x => $"{x.DeviceName}: {x.Percentage}%"));
+        }
+        catch (Exception ex)
+        {
+            _batteryStatus.Text = $"Battery status unavailable: {ex.Message}";
         }
     }
 
@@ -340,6 +580,8 @@ public sealed class MainForm : Form
         e.Cancel = true;
         _shutdownStarted = true;
         Enabled = false;
+        _deviceRefreshTimer.Stop();
+        _batteryRefreshTimer.Stop();
         await _inputReader.DisposeAsync();
         _allowClose = true;
         _trayIcon.Visible = false;
@@ -350,6 +592,8 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            _deviceRefreshTimer.Dispose();
+            _batteryRefreshTimer.Dispose();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
         }
