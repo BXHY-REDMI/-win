@@ -80,6 +80,10 @@ public sealed class TrackpadDriverInstaller
             await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
         }
 
+        var downloadedSize = new FileInfo(archivePath).Length;
+        if (downloadedSize <= 0 || downloadedSize > MaximumArchiveBytes || downloadedSize != assetSize)
+            throw new InvalidDataException("The downloaded archive size did not match the GitHub release metadata.");
+
         var digest = asset.TryGetProperty("digest", out var digestValue) ? digestValue.GetString() : null;
         if (!string.IsNullOrWhiteSpace(digest) && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
         {
@@ -132,17 +136,49 @@ public sealed class TrackpadDriverInstaller
 
     public static int RunElevatedInstall(string infPath)
     {
+        string? stagingDirectory = null;
         try
         {
             var fullPath = Path.GetFullPath(infPath);
-            if (!File.Exists(fullPath) || !fullPath.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))
+            var localDriverRoot = Path.GetFullPath(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MagicControl", "Drivers", "MagicTrackpad")) + Path.DirectorySeparatorChar;
+
+            if (!fullPath.StartsWith(localDriverRoot, StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(fullPath) ||
+                !fullPath.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))
                 return 2;
+
+            var sourceDirectory = Path.GetDirectoryName(fullPath)!;
+            var sourceCatalog = Directory.EnumerateFiles(sourceDirectory, "*.cat", SearchOption.TopDirectoryOnly)
+                .FirstOrDefault();
+            if (sourceCatalog is null || !VerifyAuthenticodeCatalog(sourceCatalog))
+                return 4;
+
+            // Copy into a protected ProgramData location before elevation-sensitive install.
+            // The catalog is verified again after the copy; PnPUtil then validates every
+            // package member against that signed catalog.
+            var protectedRoot = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "MagicControl", "DriverInstall");
+            Directory.CreateDirectory(protectedRoot);
+            stagingDirectory = Path.Combine(protectedRoot, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stagingDirectory);
+
+            foreach (var sourceFile in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.TopDirectoryOnly))
+                File.Copy(sourceFile, Path.Combine(stagingDirectory, Path.GetFileName(sourceFile)), overwrite: false);
+
+            var stagedInf = Path.Combine(stagingDirectory, Path.GetFileName(fullPath));
+            var stagedCatalog = Directory.EnumerateFiles(stagingDirectory, "*.cat", SearchOption.TopDirectoryOnly)
+                .FirstOrDefault();
+            if (!File.Exists(stagedInf) || stagedCatalog is null || !VerifyAuthenticodeCatalog(stagedCatalog))
+                return 5;
 
             var pnputil = Path.Combine(Environment.SystemDirectory, "pnputil.exe");
             using var process = Process.Start(new ProcessStartInfo(pnputil)
             {
                 UseShellExecute = false,
-                ArgumentList = { "/add-driver", fullPath, "/install" }
+                ArgumentList = { "/add-driver", stagedInf, "/install" }
             });
             if (process is null)
                 return 3;
@@ -153,6 +189,14 @@ public sealed class TrackpadDriverInstaller
         catch
         {
             return 1;
+        }
+        finally
+        {
+            if (stagingDirectory is not null && Directory.Exists(stagingDirectory))
+            {
+                try { Directory.Delete(stagingDirectory, recursive: true); }
+                catch { /* DriverStore has its own copy; a leftover staging folder is non-fatal. */ }
+            }
         }
     }
 
