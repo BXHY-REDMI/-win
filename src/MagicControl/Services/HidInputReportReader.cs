@@ -133,6 +133,10 @@ public sealed class HidInputReportReader : IAsyncDisposable
         {
             // Expected when the user stops diagnostics or closes the app.
         }
+        catch (IOException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Closing the handle is the fallback used to unblock a stuck overlapped read.
+        }
         catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
         {
             // The stop timeout may close the stream to unblock a pending read.
