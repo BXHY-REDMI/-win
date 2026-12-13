@@ -8,7 +8,7 @@ CatalogFile=MagicMouseFilter.cat
 PnpLockdown=1
 
 [Manufacturer]
-%Provider%=Models,NTamd64.10.0...18362
+%Provider%=Models,NTamd64.10.0...19041
 
 [Models.NTamd64.10.0...18362]
 %DeviceDesc%=Install, BTHENUM\{00001124-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&0269
@@ -41,7 +41,7 @@ FilterPosition=Lower
 KmdfService=MagicMouseFilter,WdfSection
 
 [WdfSection]
-KmdfLibraryVersion=1.33
+KmdfLibraryVersion=1.31
 
 [ServiceInstall]
 DisplayName=%ServiceDesc%
