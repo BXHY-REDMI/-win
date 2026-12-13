@@ -312,8 +312,8 @@ public sealed class MainForm : Form
     {
         var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
         _mouseDriverStatus.Text = mouseDriver
-            ? "Apple Boot Camp mouse driver detected. A1657 scrolling is handled by that signed driver; this app controls Windows scroll speed and Apple right-click preference. Raw multi-finger gestures are not exposed by this driver."
-            : "Apple scroll filter not detected. Wheel speed can be set here; two-finger scrolling needs a compatible signed Apple driver. This app will not install an unverified or unsigned filter driver.";
+            ? "Apple mouse driver detected. This app can adjust Windows-wide pointer and wheel settings; raw touch exposure and A1657 gesture support have not been verified. Apple right-click preference is available only when the Boot Camp preference exists."
+            : "Apple mouse driver not detected. Windows pointer and wheel settings remain available, but this app does not implement Magic Mouse touch-surface gestures or install an unverified filter driver.";
         _twoButtonClick.Enabled = mouseDriver;
 
         var ptp = _inputSettings.IsPrecisionTouchpadEnabled;
