@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MagicControl.Models;
 using MagicControl.Services;
 
