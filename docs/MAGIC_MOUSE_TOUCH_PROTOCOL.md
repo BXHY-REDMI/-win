@@ -4,7 +4,7 @@ This change adds a clean-room, bounded parser for documented multitouch report l
 
 ## Integration status
 
-The parser is compiled into Magic Control and has a standalone regression test runner. It is NOT yet connected to a live A1657 input source. The current Windows Apple HID stack exposes ordinary mouse reports; long touch frames and the multitouch mode switch require a device-specific HID lower-filter driver. This parser alone does not enable gestures.
+The parser is compiled into Magic Control and has a standalone regression test runner. The exact A1657 mouse collection now has a model-gated in-memory bridge from the HID read loop into the parser and gesture engine. Raw bytes are synchronously consumed and cleared; no report data is persisted or exposed to UI. The bridge can only recognize touch frames if the active Windows HID stack supplies report 0x12. The current Apple driver may expose ordinary mouse reports only; the lower-filter transport and multitouch mode switch are still missing. This user-mode bridge therefore does not yet guarantee live A1657 gestures.
 
 ## Layouts implemented
 
