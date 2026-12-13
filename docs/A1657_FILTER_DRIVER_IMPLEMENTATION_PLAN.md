@@ -61,3 +61,9 @@ The user-mode parser/gesture pipeline is now wired to the selected A1657 mouse c
 - WDK automated build / NuGet guidance: https://learn.microsoft.com/en-us/windows-hardware/drivers/install-the-wdk-using-nuget
 
 The current Microsoft guidance requires a compatible Visual Studio + SDK + WDK toolchain. The WDK NuGet route currently documents Visual Studio 2026 and explicitly says `dotnet` is not the driver build tool; the supported VS 2022 path uses WDK 26100.6584. The existing .NET application workflow is not a driver build environment.
+
+## HID request interception detail
+
+The candidate capture point is the HID internal request `IOCTL_HID_READ_REPORT`, not a generic user-mode file read. Microsoft's HID samples show that this request carries input reports from the device to the HID class driver and that HID internal IOCTLs use `EvtIoInternalDeviceControl` in a KMDF kernel driver. The request is METHOD_NEITHER in the HID sample, so buffer access must follow the exact WDF/IRP contract and must not assume a normal buffered IOCTL. The filter should forward every request unchanged, attach a completion routine only to read-report requests, inspect only a successfully completed, length-validated report, and complete the original request exactly once.
+
+The Microsoft sample code is reference material only; Magic Control will contain a clean-room implementation, not copied vendor code. The precise completion-buffer access pattern and PnP behavior must be verified against the pinned WDK before driver code is written.
