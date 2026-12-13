@@ -23,7 +23,7 @@ public sealed record HidDeviceInfo(
             {
                 0x030D => "Magic Mouse (1st generation, PID match)",
                 0x0269 => "Magic Mouse 2 (PID match)",
-                0x0310 => "Magic Mouse 2 (alternate PID match)",
+                0x0310 => "Apple Wireless Mouse (PID 0310; exact model unconfirmed)",
                 0x0323 => "Magic Mouse USB-C (2024, PID match)",
                 0x030E => "Magic Trackpad (1st generation, PID match)",
                 0x0265 => "Magic Trackpad 2 (PID match)",
