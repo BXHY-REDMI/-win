@@ -6,7 +6,7 @@ A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Ma
 
 - .NET 8 Windows Forms desktop shell.
 - Windows HID interface enumeration through SetupAPI.
-- Apple vendor identification (VID 0x05AC).
+- Apple USB vendor (VID 0x05AC) and Bluetooth SIG vendor (VID 0x004C) identification.
 - HID top-level usage and input/output/feature report length inspection.
 - Explicit device scan UI.
 - Opt-in asynchronous input-read diagnostics for mouse and trackpad HID collections; keyboard collections remain unopened.
