@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: a1657-kmdf-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-filter:
     runs-on: windows-2025-vs2026
