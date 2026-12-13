@@ -1,0 +1,55 @@
+name: A1657 KMDF filter build
+
+on:
+  push:
+    branches:
+      - dev/magic-control-foundation
+    paths:
+      - "drivers/**"
+      - ".github/workflows/wdk-filter-ci.yml"
+  pull_request:
+    paths:
+      - "drivers/**"
+      - ".github/workflows/wdk-filter-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-filter:
+    runs-on: windows-2025-vs2026
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore pinned WDK NuGet packages
+        shell: pwsh
+        run: |
+          nuget restore drivers/packages.config -PackagesDirectory drivers/packages
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build x64 KMDF filter (unsigned development output)
+        shell: pwsh
+        run: |
+          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
+
+      - name: Verify driver outputs
+        shell: pwsh
+        run: |
+          $sys = "drivers/bin/x64/Release/MagicMouseFilter.sys"
+          if (!(Test-Path $sys)) { throw "Missing driver binary: $sys" }
+          if ((Get-Item $sys).Length -lt 4096) { throw "Driver binary is unexpectedly small." }
+          Get-FileHash $sys -Algorithm SHA256 | Format-List
+
+      - name: Upload unsigned development build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MagicControl-A1657-Filter-Unsigned-Development
+          path: |
+            drivers/bin/x64/Release/MagicMouseFilter.sys
+            drivers/MagicMouseFilter/MagicMouseFilter.inf
+          if-no-files-found: error
+          retention-days: 14
