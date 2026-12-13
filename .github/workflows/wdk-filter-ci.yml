@@ -33,6 +33,8 @@ jobs:
           nuget restore drivers/packages.config -PackagesDirectory drivers/packages
           $stamp = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231/c/bin/10.0.28000.0/x64/stampinf.exe"
           if (!(Test-Path $stamp)) { throw "WDK NuGet package did not provide the x64 stampinf.exe at the expected path." }
+          $stampDir = Split-Path (Resolve-Path $stamp).Path -Parent
+          $stampDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           Write-Host "stampinf: $((Resolve-Path $stamp).Path)"
           $wdk = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231"
           $ntddk = Get-ChildItem $wdk -Recurse -Filter "ntddk.h" |
