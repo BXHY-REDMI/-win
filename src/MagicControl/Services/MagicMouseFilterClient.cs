@@ -150,7 +150,7 @@ public sealed class MagicMouseFilterClient : IDisposable
         return true;
     }
 
-    internal static bool TryParsePacket(
+    public static bool TryParsePacket(
         ReadOnlySpan<byte> packet, uint bytesReturned, out CapturedHidReport? report)
     {
         report = null;
