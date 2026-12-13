@@ -17,6 +17,7 @@ static class Program
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
             GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite(); GestureActionMappingIsDeterministic();
             DriverArchiveRejectsTraversalAndDuplicatePaths(); DriverArchiveExtractsValidPackage();
+            MagicMouseFilterPacketIsValidated();
             Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -163,6 +164,37 @@ static class Program
             throw new Exception("Non-finite pinch scale was accepted by the action mapper.");
         }
         catch (ArgumentOutOfRangeException) { }
+    }
+
+
+    static void MagicMouseFilterPacketIsValidated()
+    {
+        var packet = new byte[8 + 4];
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(0, 4), 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(4, 4), 17);
+        packet[8] = 0x12;
+        packet[9] = 0x01;
+        packet[10] = 0x02;
+        packet[11] = 0x03;
+
+        if (!MagicMouseFilterClient.TryParsePacket(packet, (uint)packet.Length, out var report))
+            throw new Exception("A valid A1657 filter packet was rejected.");
+        Equal(17u, report!.Sequence);
+        if (report.ReportId != 0x12 || !report.Data.SequenceEqual(new byte[] { 0x12, 0x01, 0x02, 0x03 }))
+            throw new Exception("The captured HID report bytes were not preserved.");
+
+        if (MagicMouseFilterClient.TryParsePacket(packet, 10, out _))
+            throw new Exception("A truncated filter packet was accepted.");
+
+        var wrongId = packet.ToArray();
+        wrongId[8] = 0x29;
+        if (MagicMouseFilterClient.TryParsePacket(wrongId, (uint)wrongId.Length, out _))
+            throw new Exception("An unsupported HID report ID was accepted.");
+
+        var oversized = packet.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(oversized.AsSpan(0, 4), 257);
+        if (MagicMouseFilterClient.TryParsePacket(oversized, (uint)oversized.Length, out _))
+            throw new Exception("An oversized HID report was accepted.");
     }
 
     static void DriverArchiveRejectsTraversalAndDuplicatePaths()
