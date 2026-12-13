@@ -19,7 +19,7 @@
 | 签名证书主体 | Magic Utilities Pty Ltd |
 | 证书链信息 | GlobalSign GCC R45 EV CodeSigning CA 2020 → GlobalSign Code Signing Root R45（根证书信任链尚未在当前 Linux 环境完成验证） |
 
-说明：已读取 PE 头、资源字符串和 Authenticode 证书表。PKCS#7 签名使用证书公钥验证成功；独立计算的 PE Authenticode SHA-256 与签名内 SPC 摘要完全一致（`9f72fcc7a00904075658be0263f83686579f2446b053eddd9a73ab7b79af38e7`）。签名叶证书主体为 Magic Utilities Pty Ltd，签发者为 GlobalSign GCC R45 EV CodeSigning CA 2020。当前环境未能完成根证书信任验证；后续 Windows CI 将使用 Windows Authenticode 验证结果交叉确认。安装包采用 Inno Setup 7.1.1，旧版 innoextract 1.9 不支持该版本，因此改用一次性 Windows CI runner 进行隔离安装取证；不会在用户电脑上运行安装程序，也不会将厂商二进制上传到仓库。
+说明：已读取 PE 头、资源字符串、Inno Setup 7.1.1 offset table 和内嵌数据流。PKCS#7 签名使用证书公钥验证成功；独立计算的 PE Authenticode SHA-256 与签名内 SPC 摘要一致。进一步已静态提取 46 个 LZMA payload stream，并确认其中包含 A1657/A1644 专用 HID LowerFilter 的 INF/CAT/SYS 文件。驱动签名、硬件 ID、LowerFilters 和文件 SHA-256 详见 `docs/MAGIC_UTILITIES_3.1.6.4_DRIVER_FORENSICS.md`。整个取证在本地静态解析完成，未在用户电脑运行安装程序，也未把厂商二进制上传到仓库。
 
 ## 2. 官方公开功能基线
 
@@ -123,7 +123,7 @@
 - 不要求关闭 Secure Boot、Memory Integrity 或开启 Test Signing。
 - 不复制 Magic Utilities 的专有二进制或代码；以可验证协议事实和独立实现为边界。
 
-## 7. 参考资料
+完整驱动取证报告：`docs/MAGIC_UTILITIES_3.1.6.4_DRIVER_FORENSICS.md`。\n\n## 7. 参考资料
 
 - Magic Mouse 功能：<https://magicutilities.net/magic-mouse/features>
 - Magic Mouse 滚动和滑动机制：<https://magicutilities.net/magic-mouse/help/scrolling-and-swipes>
