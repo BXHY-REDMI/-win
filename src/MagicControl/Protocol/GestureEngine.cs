@@ -80,7 +80,7 @@ public sealed class GestureEngine
                 cx - _startX, cy - _startY, distance / Math.Max(1, _startDistance) - 1, frame.Timestamp100ns);
         }
 
-        double scrollX = cx - _lastX, scrollY = cy - _lastY;
+        double scrollX = cx - _startX, scrollY = cy - _startY;
         if (Math.Max(Math.Abs(cx - _startX), Math.Abs(cy - _startY)) < _options.ScrollThreshold)
         {
             _lastX = cx; _lastY = cy;
