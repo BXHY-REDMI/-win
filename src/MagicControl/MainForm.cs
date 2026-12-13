@@ -161,7 +161,7 @@ public sealed class MainForm : Form
         _enableA1657Multitouch.Click += async (_, _) => await EnableA1657MultitouchAsync();
         var modeTip = new ToolTip();
         modeTip.SetToolTip(_enableA1657Multitouch,
-            "Sends the documented F1 02 01 feature report only to the exact A1657 Bluetooth vendor collection. It does not install a driver and does not prove touch reports are available.");
+            "Sends the documented F1 02 01 feature report only to the exact A1657 Bluetooth HID collection. It does not install a driver and does not prove touch reports are available.");
 
         var trackpadGroup = CreateGroup("Magic Trackpad", new Point(548, 414), new Size(520, 168));
         _trackpadDriverStatus.AutoSize = true;
