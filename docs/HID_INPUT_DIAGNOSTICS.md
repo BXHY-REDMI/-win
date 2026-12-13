@@ -13,6 +13,10 @@ The desktop app now offers an explicitly started input-read diagnostic for a sel
 - Report bytes are immediately discarded. They are not decoded, logged, exposed to UI events, or persisted.
 - Stop and application shutdown cancel the pending read; a bounded timeout closes the stream if cancellation does not complete promptly.
 
+## Device identification
+
+Discovery accepts Apple vendor identifiers `0x05AC` (USB) and `0x004C` (Bluetooth SIG). A small known-PID catalog can label common Magic Mouse, Magic Trackpad and Magic Keyboard variants. A PID match is a model hint only; connection mode, firmware and the actual HID collection still matter.
+
 ## What the diagnostic proves
 
 A non-zero read count proves that Windows delivered input data through that selected HID collection during the test. It does not prove that the collection corresponds to every function of a physical Magic device, nor does it identify the report protocol.
