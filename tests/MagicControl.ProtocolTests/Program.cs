@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using MagicControl.Protocol;
 using MagicControl.Models;
+using MagicControl.Services;
 
 static class Program
 {
@@ -14,7 +15,7 @@ static class Program
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
-            GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite();
+            GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite(); GestureActionMappingIsDeterministic();
             Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -124,6 +125,30 @@ static class Program
             throw new Exception("NaN gesture threshold was accepted.");
         }
         catch (ArgumentOutOfRangeException) { }
+    }
+    static void GestureActionMappingIsDeterministic()
+    {
+        var left = GestureActionMapper.Map(new GestureEvent(GestureKind.SwipeLeft, -100, 0, 0, 1));
+        Equal(GestureActionCommandKind.KeyboardChord, left[0].Kind);
+        if (!left[0].Keys!.SequenceEqual(new ushort[] { 0x5B, 0x11, 0x25 }))
+            throw new Exception("Swipe-left mapping does not switch to the previous virtual desktop.");
+
+        var right = GestureActionMapper.Map(new GestureEvent(GestureKind.SwipeRight, 100, 0, 0, 1));
+        if (!right[0].Keys!.SequenceEqual(new ushort[] { 0x5B, 0x11, 0x27 }))
+            throw new Exception("Swipe-right mapping does not switch to the next virtual desktop.");
+
+        var scroll = GestureActionMapper.Map(new GestureEvent(GestureKind.TwoFingerScroll, 30, 40, 0, 1));
+        Equal(2, scroll.Count);
+        Equal(GestureActionCommandKind.VerticalWheel, scroll[0].Kind);
+        Equal((short)-80, scroll[0].Delta);
+        Equal(GestureActionCommandKind.HorizontalWheel, scroll[1].Kind);
+        Equal((short)60, scroll[1].Delta);
+
+        var zoomIn = GestureActionMapper.Map(new GestureEvent(GestureKind.PinchOut, 0, 0, 0.3, 1));
+        Equal(GestureActionCommandKind.CtrlWheelZoom, zoomIn[0].Kind);
+        Equal((short)120, zoomIn[0].Delta);
+        var zoomOut = GestureActionMapper.Map(new GestureEvent(GestureKind.PinchIn, 0, 0, -0.3, 1));
+        Equal((short)-120, zoomOut[0].Delta);
     }
     static void GestureActionsAreOptInByDefault()
     {
