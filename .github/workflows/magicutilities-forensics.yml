@@ -1,0 +1,110 @@
+name: Magic Utilities installer forensics
+on:
+  push:
+    branches: ["dev/magic-control-foundation"]
+    paths:
+      - ".github/workflows/magicutilities-forensics.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download and verify exact supplied installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "MagicUtilities-Setup-3.1.6.4.exe"
+          Invoke-WebRequest -Uri "https://dwn-bcdn.magicutilities.net/downloads/MagicUtilities-Setup-3.1.6.4.exe" -OutFile $installer
+          $expected = "90cdd9b04114b9981465305630d3b1030df9865d536bca9f0ad4de494faa1d23"
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Installer hash mismatch: $actual" }
+          $sig = Get-AuthenticodeSignature $installer
+          if ($sig.Status -ne "Valid") { throw "Authenticode signature invalid: $($sig.Status)" }
+          "SHA256: $actual" | Out-File "$env:RUNNER_TEMP\installer-verification.txt"
+          "Signature: $($sig.Status)" | Out-File "$env:RUNNER_TEMP\installer-verification.txt" -Append
+          "Signer: $($sig.SignerCertificate.Subject)" | Out-File "$env:RUNNER_TEMP\installer-verification.txt" -Append
+
+      - name: Install in disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "MagicUtilities-Setup-3.1.6.4.exe"
+          $installDir = Join-Path $env:RUNNER_TEMP "MagicUtilities-Installed"
+          $log = Join-Path $env:RUNNER_TEMP "MagicUtilities-Setup.log"
+          New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+          pnputil.exe /enum-drivers /files | Out-File (Join-Path $env:RUNNER_TEMP "drivers-before.txt")
+          $p = Start-Process -FilePath $installer -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$installDir","/LOG=$log") -Wait -PassThru
+          if ($p.ExitCode -notin @(0,3010)) { throw "Installer exited with code $($p.ExitCode); see $log" }
+          Start-Sleep -Seconds 8
+          Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match "Magic|MU" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          "Installer exit code: $($p.ExitCode)" | Out-File "$env:RUNNER_TEMP\install-result.txt"
+          "Install directory: $installDir" | Out-File "$env:RUNNER_TEMP\install-result.txt" -Append
+
+      - name: Inventory files and driver integration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:RUNNER_TEMP "MagicUtilities-Installed"
+          $out = Join-Path $env:GITHUB_WORKSPACE "MagicUtilities-Forensics"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $files = @()
+          if (Test-Path $root) {
+            foreach ($f in Get-ChildItem -LiteralPath $root -File -Recurse -Force) {
+              $sig = Get-AuthenticodeSignature -FilePath $f.FullName
+              $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($f.FullName)
+              $files += [pscustomobject]@{
+                RelativePath = $f.FullName.Substring($root.Length).TrimStart('\')
+                Length = $f.Length
+                SHA256 = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+                FileVersion = $v.FileVersion
+                ProductVersion = $v.ProductVersion
+                CompanyName = $v.CompanyName
+                SignatureStatus = [string]$sig.Status
+                SignerSubject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { $null }
+              }
+            }
+          }
+          $files | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out "installed-files.json") -Encoding utf8
+          pnputil.exe /enum-drivers /files | Out-File (Join-Path $out "driver-store-after.txt") -Encoding utf8
+          $infMatches = @()
+          foreach ($inf in Get-ChildItem "$env:windir\INF\oem*.inf" -File -ErrorAction SilentlyContinue) {
+            $m = Select-String -LiteralPath $inf.FullName -Pattern "Magic Utilities|Magic Mouse|Magic Trackpad|Magic Keyboard|VID_004C|VID_05AC|VID&0001004C" -CaseSensitive:$false
+            if ($m) {
+              $infMatches += [pscustomobject]@{ File = $inf.Name; Matches = @($m | ForEach-Object { $_.Line.Trim() }) }
+              Copy-Item -LiteralPath $inf.FullName -Destination (Join-Path $out $inf.Name) -Force
+            }
+          }
+          $infMatches | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out "matching-infs.json") -Encoding utf8
+          $services = Get-CimInstance Win32_SystemDriver | Where-Object {
+            ($_.Name + " " + $_.DisplayName + " " + $_.PathName) -match "Magic|Apple|MU"
+          } | Select-Object Name,DisplayName,State,StartMode,PathName
+          $services | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $out "matching-system-drivers.json") -Encoding utf8
+          $uninstall = @()
+          foreach ($key in @("HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*","HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*")) {
+            $uninstall += Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match "Magic Utilities" } | Select-Object DisplayName,DisplayVersion,Publisher,InstallLocation,UninstallString
+          }
+          $uninstall | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $out "uninstall-registration.json") -Encoding utf8
+          $summary = @("# Magic Utilities 3.1.6.4 installer forensics","",
+            "- Installed files inventoried: $($files.Count)",
+            "- Validly signed SYS files: $(($files | Where-Object { $_.RelativePath -match '\.sys$' -and $_.SignatureStatus -eq 'Valid' }).Count)",
+            "- INF files matching Magic/Apple IDs: $($infMatches.Count)",
+            "- Matching kernel driver services: $(@($services).Count)","","## Installed files",
+            "| Path | Bytes | Version | Signature | Signer | SHA-256 |","|---|---:|---|---|---|---|")
+          foreach ($f in $files) { $summary += "| $($f.RelativePath.Replace('|','/')) | $($f.Length) | $($f.FileVersion) | $($f.SignatureStatus) | $($f.SignerSubject) | $($f.SHA256) |" }
+          $summary += ""; $summary += "## INF match excerpts"
+          foreach ($i in $infMatches) { $summary += "### $($i.File)"; foreach ($line in $i.Matches) { $summary += "- $line" } }
+          $summary | Set-Content (Join-Path $out "REPORT.md") -Encoding utf8
+          Copy-Item (Join-Path $env:RUNNER_TEMP "installer-verification.txt") $out
+          Copy-Item (Join-Path $env:RUNNER_TEMP "install-result.txt") $out
+          if (Test-Path (Join-Path $env:RUNNER_TEMP "MagicUtilities-Setup.log")) { Copy-Item (Join-Path $env:RUNNER_TEMP "MagicUtilities-Setup.log") $out }
+
+      - name: Upload metadata-only report
+        uses: actions/upload-artifact@v4
+        with:
+          name: MagicUtilities-3.1.6.4-forensics-metadata
+          path: MagicUtilities-Forensics/
+          if-no-files-found: error
+          retention-days: 7
