@@ -197,7 +197,7 @@ public sealed class MainForm : Form
         if (IsDisposed || !IsHandleCreated)
             return;
 
-        BeginInvoke(() =>
+        BeginInvoke(new Action(() =>
         {
             if (IsDisposed)
                 return;
