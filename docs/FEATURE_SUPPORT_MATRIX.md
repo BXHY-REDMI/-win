@@ -6,18 +6,18 @@ This document distinguishes working Windows integration from device-protocol fea
 |---|---|---|
 | Automatic device arrival/removal | Raw Input RIDEV_DEVNOTIFY registration for mouse, keyboard and digitizer touchpad TLCs; 750 ms debounced HID rescan | Notifications are implemented in user mode. Hardware hotplug behavior still needs a real Windows device test. |
 | Magic Mouse scrolling | Windows vertical/horizontal wheel-speed settings; Apple Boot Camp two-button-click preference; Boot Camp driver presence check and external driver guide | Wheel speed is Windows-wide. Touch-surface scroll events require a compatible signed Apple driver. Multi-finger Magic Mouse gestures require a filter driver that exposes touch frames; this project does not install an unsigned or self-signed driver. |
-| Magic Trackpad gestures | Opens Windows Precision Touchpad settings and links to the signed Windows 11 PTP driver release | Windows handles standard two-/three-/four-finger gestures when the trackpad is bound to a compatible PTP driver. The external driver is GPL-2.0 and is not bundled or copied into this repository. Driver install and device compatibility must be verified on the target PC. |
+| Magic Trackpad gestures | One-click latest-release download for Windows 11 AMD64; checks GitHub asset digest when available, verifies the catalog signature, stages the package in ProgramData, then calls PnPUtil only after a user confirmation and UAC approval | Uses the upstream GPL-2.0 driver directly from its release; no source or binary is bundled. Windows handles standard multi-finger gestures when the supported Magic Trackpad is bound to this PTP driver. Device-level validation remains pending. |
 | Magic Keyboard remapping | Optional reversible Windows Scancode Map that swaps left/right Win and Alt keys; original value is backed up and can be restored | Windows Scancode Map is machine-wide, not per-device, affects every keyboard and requires sign-out/restart. The UI warns before applying it. |
 | Battery status | Reads Windows Bluetooth battery property where published; additionally probes input report 0x90 only for Magic Mouse USB-C 2024 (PID 0x0323), usage page 0xFF00, usage 0x0014 | The direct report probe has a 4-second timeout, reads no other report IDs, clears the buffer, and does not persist raw data. Other Magic Mouse/Trackpad/Keyboard models and transports are not claimed supported yet. |
 
 ## Driver resources
 
-- Magic Mouse: MIT-licensed setup guide at https://github.com/lortiz5122/magic-mouse-windows-settings. Apple Boot Camp driver files remain Apple's property and are not redistributed.
+- Magic Mouse: optional Apple-signed filter setup guide at https://drivers.magictray.app/install.html. It modifies the HID lower-filter binding and requires administrator approval, Fast Startup handling and a reboot; its author notes that operation with Test Mode off is expected but not yet hardware-verified. Apple driver files are not bundled by Magic Control.
 - Magic Trackpad: signed driver releases at https://github.com/vitoplantamura/MagicTrackpad2ForWindows/releases. The upstream project is GPL-2.0; no source or binaries are copied into this app.
 
 ## Validation status
 
-- Windows CI validates compile and self-contained publish only.
+- Windows CI validates compile and self-contained publish only. The one-click PTP installer downloads and verifies the signed package at runtime; the package is not embedded.
 - No Magic device is attached to the build runner; CI cannot prove hardware behavior.
 - No unsigned driver, Windows test-signing mode, or Memory Integrity disablement is required or requested.
 - Per-model support remains gated on real hardware evidence for the exact PID, connection mode and driver stack.
