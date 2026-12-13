@@ -118,7 +118,7 @@ public sealed class TrackpadDriverInstaller
         var drivers = Directory.EnumerateFiles(packageDirectory, "*.sys", SearchOption.TopDirectoryOnly).ToArray();
         if (catalogs.Length != 1 || drivers.Length != 1)
             throw new InvalidDataException("The AMD64 driver package must contain exactly one catalog and one driver binary.");
-        if (!VerifyAuthenticodeCatalog(catalogPath))
+        if (!VerifyAuthenticodeCatalog(catalogs[0]))
             throw new InvalidDataException("The driver catalog signature is not valid. The package was not installed.");
 
         return (infPath, version);
