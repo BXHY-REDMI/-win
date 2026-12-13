@@ -37,11 +37,10 @@ public static class DriverPackageArchive
                 throw new InvalidDataException("The driver archive contains an unsafe entry path.");
 
             var isDirectory = name.EndsWith('/');
-            var segments = name.Split('/');
-            if (segments.Any(segment => segment is "" or "." or "..") && !(isDirectory && segments[^1] == ""))
-                throw new InvalidDataException("The driver archive contains an unsafe relative path.");
-
             var relativeName = isDirectory ? name[..^1] : name;
+            var segments = relativeName.Split('/');
+            if (segments.Any(segment => segment is "" or "." or ".."))
+                throw new InvalidDataException("The driver archive contains an unsafe relative path.");
             if (relativeName.Length == 0)
                 throw new InvalidDataException("The driver archive contains an empty entry path.");
 
