@@ -14,7 +14,7 @@ static class Program
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
-            GestureActionsAreOptInByDefault();
+            GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite();
             Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -105,6 +105,25 @@ static class Program
         var wrongMouse = keyboard with { ProductId = 0x0267, Usage = 0x02 };
         if (MagicMouseTouchProcessor.IsSupportedDevice(wrongMouse))
             throw new Exception("Unrelated Apple device was incorrectly accepted as A1657.");
+    }
+    static void PinchBaselineSurvivesScroll()
+    {
+        var e = new GestureEngine();
+        e.Process(Frame(P(1,0,0), P(2,100,0)));
+        Equal(GestureKind.TwoFingerScroll, e.Process(Frame(P(1,0,20), P(2,100,20)))?.Kind);
+        Equal(GestureKind.TwoFingerScroll, e.Process(Frame(P(1,0,40), P(2,100,40)))?.Kind);
+        var pinch = e.Process(Frame(P(1,-15,60), P(2,115,60)));
+        Equal(GestureKind.PinchOut, pinch?.Kind);
+        if (pinch!.ScaleDelta <= 0) throw new Exception("Pinch-out scale delta must be positive after accumulated movement.");
+    }
+    static void GestureOptionsRejectNonFinite()
+    {
+        try
+        {
+            _ = new GestureEngine(new GestureEngineOptions(double.NaN, 18, 24));
+            throw new Exception("NaN gesture threshold was accepted.");
+        }
+        catch (ArgumentOutOfRangeException) { }
     }
     static void GestureActionsAreOptInByDefault()
     {
