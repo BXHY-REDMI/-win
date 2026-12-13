@@ -654,10 +654,19 @@ public sealed class MainForm : Form
             BeginInvoke(new Action(() =>
             {
                 if (!IsDisposed)
+                {
+                    var isA1657 = _deviceList.SelectedItems.Count > 0 &&
+                        _deviceList.SelectedItems[0].Tag is HidDeviceInfo selected &&
+                        MagicMouseTouchProcessor.IsSupportedDevice(selected);
+                    var decodeStats = isA1657
+                        ? $" · A1657 decode: {e.TouchReportsDecoded:N0} touch / {e.TouchReportsRejected:N0} other"
+                        : string.Empty;
                     _diagnosticStatus.Text =
                         $"Input test running · reads: {e.ReadOperations:N0} · latest read: {e.BytesRead} bytes · {e.Timestamp:HH:mm:ss}" +
+                        decodeStats +
                         (_lastTouchText is null ? string.Empty : $" · {_lastTouchText}") +
                         (_lastGestureText is null ? string.Empty : $" · {_lastGestureText}");
+                }
             }));
         }
         catch (InvalidOperationException) { }
