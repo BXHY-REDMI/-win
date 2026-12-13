@@ -10,49 +10,32 @@ namespace MagicControl.Services;
 /// </summary>
 public static class GestureActionExecutor
 {
-    private const ushort VkLWin = 0x5B, VkControl = 0x11, VkTab = 0x09;
-    private const ushort VkD = 0x44, VkLeft = 0x25, VkRight = 0x27;
-    private const uint KeyExtended = 0x0001, KeyUp = 0x0002;
-    private const uint MouseWheel = 0x0800, MouseHorizontalWheel = 0x01000;
+    private const ushort VkLWin = 0x5B, VkControl = 0x11;
 
     public static void Execute(GestureEvent gesture)
     {
-        ArgumentNullException.ThrowIfNull(gesture);
-        switch (gesture.Kind)
+        foreach (var command in GestureActionMapper.Map(gesture))
         {
-            case GestureKind.SwipeLeft:
-                SendChord(VkLWin, VkControl, VkLeft);
-                break;
-            case GestureKind.SwipeRight:
-                SendChord(VkLWin, VkControl, VkRight);
-                break;
-            case GestureKind.SwipeUp:
-                SendChord(VkLWin, VkTab);
-                break;
-            case GestureKind.SwipeDown:
-                SendChord(VkLWin, VkD);
-                break;
-            case GestureKind.TwoFingerScroll:
-                SendWheel(MouseWheel, ToWheelDelta(-gesture.DeltaY));
-                SendWheel(MouseHorizontalWheel, ToWheelDelta(gesture.DeltaX));
-                break;
-            case GestureKind.PinchIn:
-            case GestureKind.PinchOut:
-                var notches = Math.Clamp((int)Math.Round(Math.Abs(gesture.ScaleDelta) * 4), 1, 4);
-                var delta = (short)(notches * 120 * (gesture.Kind == GestureKind.PinchOut ? 1 : -1));
-                SendChordWithMouseWheel(delta);
-                break;
+            switch (command.Kind)
+            {
+                case GestureActionCommandKind.KeyboardChord:
+                    SendChord(command.Keys?.ToArray() ?? Array.Empty<ushort>());
+                    break;
+                case GestureActionCommandKind.VerticalWheel:
+                    SendWheel(MouseWheel, command.Delta);
+                    break;
+                case GestureActionCommandKind.HorizontalWheel:
+                    SendWheel(MouseHorizontalWheel, command.Delta);
+                    break;
+                case GestureActionCommandKind.CtrlWheelZoom:
+                    SendChordWithMouseWheel(command.Delta);
+                    break;
+            }
         }
     }
 
     private static bool IsExtendedKey(ushort key) =>
         key is VkLWin or VkLeft or VkRight;
-
-    private static short ToWheelDelta(double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value)) return 0;
-        return (short)Math.Clamp((int)Math.Round(value * 2), short.MinValue, short.MaxValue);
-    }
 
     private static void SendChord(params ushort[] keys)
     {
