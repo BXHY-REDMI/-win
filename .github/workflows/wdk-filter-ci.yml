@@ -69,12 +69,17 @@ jobs:
           Write-Host "Available x64 toolsets:"
           Get-ChildItem (Join-Path $vc "Platforms/x64/PlatformToolsets") -Directory |
             Select-Object -ExpandProperty Name
+          $toolset = Join-Path $vc "Platforms/x64/PlatformToolsets/WindowsKernelModeDriver10.0"
+          Write-Host "WindowsKernelModeDriver10.0 Toolset.props:"
+          Get-Content (Join-Path $toolset "Toolset.props")
+          Write-Host "WindowsKernelModeDriver10.0 Toolset.targets:"
+          Get-Content (Join-Path $toolset "Toolset.targets")
 
       - name: Build x64 KMDF filter (unsigned development output)
         shell: pwsh
         run: |
           msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:normal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
-          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /nologo -getProperty:TargetExt,TargetPath,OutDir,ConfigurationType,PlatformToolset,DriverType
+          msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /nologo /p:Configuration=Release /p:Platform=x64 -getProperty:Configuration,Platform,TargetExt,TargetPath,OutDir,ConfigurationType,PlatformToolset,DriverType
           Write-Host "Generated driver and object files:"
           Get-ChildItem . -Recurse -File |
             Where-Object { $_.Extension -in ".sys", ".obj", ".lib" -and $_.FullName -notmatch "[\\/]packages[\\/]" } |
