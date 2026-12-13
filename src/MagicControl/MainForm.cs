@@ -15,6 +15,7 @@ public sealed class MainForm : Form
     private readonly HidInputReportReader _inputReader = new();
     private readonly WindowsInputSettingsService _inputSettings = new();
     private readonly BluetoothBatteryService _batteryService = new();
+    private readonly MagicMouseModeService _mouseModeService = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private readonly ListView _deviceList = new();
     private readonly Label _status = new();
@@ -33,6 +34,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _twoButtonClick = new();
     private readonly Button _applyMouseSettings = new();
     private readonly Button _mouseDriverGuideButton = new();
+    private readonly Button _enableA1657Multitouch = new();
     private readonly Button _trackpadDriverButton = new();
     private readonly Button _openTouchpadSettings = new();
     private readonly Button _applyKeyboardLayout = new();
@@ -43,6 +45,7 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _deviceRefreshTimer = new() { Interval = 750 };
     private readonly System.Windows.Forms.Timer _batteryRefreshTimer = new() { Interval = 60000 };
     private bool _diagnosticsRunning;
+    private bool _modeCommandRunning;
     private bool _scanRunning;
     private bool _allowClose;
     private bool _shutdownStarted;
@@ -152,6 +155,13 @@ public sealed class MainForm : Form
         ConfigureButton(_mouseDriverGuideButton, "Open Windows mouse settings", new Point(16, 172), 190);
         mouseGroup.Controls.Add(_mouseDriverGuideButton);
         _mouseDriverGuideButton.Click += (_, _) => OpenExternal("ms-settings:mouse");
+        ConfigureButton(_enableA1657Multitouch, "Enable A1657 multi-touch", new Point(216, 172), 260);
+        _enableA1657Multitouch.BackColor = Color.FromArgb(78, 91, 115);
+        mouseGroup.Controls.Add(_enableA1657Multitouch);
+        _enableA1657Multitouch.Click += async (_, _) => await EnableA1657MultitouchAsync();
+        var modeTip = new ToolTip();
+        modeTip.SetToolTip(_enableA1657Multitouch,
+            "Sends the documented F1 02 01 feature report only to the exact A1657 Bluetooth vendor collection. It does not install a driver and does not prove touch reports are available.");
 
         var trackpadGroup = CreateGroup("Magic Trackpad", new Point(548, 414), new Size(520, 168));
         _trackpadDriverStatus.AutoSize = true;
@@ -338,7 +348,7 @@ public sealed class MainForm : Form
         var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
         _mouseDriverStatus.Text = mouseDriver
             ? "Apple mouse driver detected. This app can adjust Windows-wide pointer and wheel settings; raw touch exposure and A1657 gesture support have not been verified. Apple right-click preference is available only when the Boot Camp preference exists."
-            : "Apple mouse driver not detected. Windows pointer and wheel settings remain available, but this app does not implement Magic Mouse touch-surface gestures or install an unverified filter driver.";
+            : "Apple mouse driver not detected. Windows pointer and wheel settings remain available. A1657 touch gestures remain unverified until Windows exposes and the app decodes the device's 0x12 touch report.";
         _twoButtonClick.Enabled = mouseDriver;
 
         var ptp = _inputSettings.IsPrecisionTouchpadEnabled;
@@ -346,6 +356,59 @@ public sealed class MainForm : Form
             ? "Windows Precision Touchpad is enabled on this PC. If the Magic Trackpad is using a PTP driver, configure native multi-finger gestures below."
             : "Windows Precision Touchpad is not enabled on this PC. A compatible signed Magic Trackpad PTP driver is required for native multi-finger gestures.";
         _restoreKeyboardLayout.Enabled = AppleKeyboardLayoutService.IsAppleLayoutBackupAvailable;
+    }
+
+    private async Task EnableA1657MultitouchAsync()
+    {
+        var devices = _deviceList.Items.Cast<ListViewItem>()
+            .Select(item => item.Tag)
+            .OfType<HidDeviceInfo>()
+            .ToArray();
+
+        if (devices.Count(device => MagicMouseModeService.TryBuildA1657MultitouchEnableReport(device, out _)) != 1)
+        {
+            MessageBox.Show(this,
+                "A single supported A1657 Bluetooth vendor collection with a 3-byte feature report is required. No command was sent.",
+                "A1657 multi-touch unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            "Send the documented A1657 Bluetooth feature report F1 02 01 to the matching vendor HID collection? This is an explicit, one-shot device command. It does not install or replace a driver. Windows accepting the request does not prove multi-touch mode is active; an A1657 input report with ID 0x12 must be observed afterward. Continue?",
+            "Enable A1657 multi-touch mode", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+        if (answer != DialogResult.Yes)
+            return;
+
+        _modeCommandRunning = true;
+        UpdateDiagnosticButtons();
+        _status.Text = "Sending the one-shot A1657 multi-touch feature report…";
+        try
+        {
+            var result = await _mouseModeService.EnableA1657MultitouchAsync(devices);
+            _status.Text = result.Message;
+            var detail = result.WasAccepted
+                ? result.Message + Environment.NewLine + Environment.NewLine +
+                  "Next: start the input test for the A1657 mouse collection. Multi-touch is active only after a real 0x12 touch report is decoded."
+                : result.Message + (result.NativeErrorCode is int code
+                    ? Environment.NewLine + $"Windows error: {code}."
+                    : string.Empty);
+
+            MessageBox.Show(this, detail,
+                result.WasAccepted ? "A1657 command accepted by Windows HID" : "A1657 multi-touch request not confirmed",
+                MessageBoxButtons.OK,
+                result.WasAccepted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "A1657 multi-touch request failed.";
+            MessageBox.Show(this, ex.Message, "A1657 multi-touch request failed",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _modeCommandRunning = false;
+            UpdateDiagnosticButtons();
+        }
     }
 
     private void ApplyMouseSettings()
@@ -360,7 +423,7 @@ public sealed class MainForm : Form
                 _inputSettings.SetAppleTwoButtonClick(_twoButtonClick.Checked);
 
             MessageBox.Show(this,
-                "Windows scroll speed, pointer speed and left/right button order were updated. These Windows settings affect all mice on this PC. Apple two-button click is stored in the Boot Camp driver preferences. Raw multi-finger gesture data is not exposed by the current Apple filter driver.",
+                "Windows scroll speed, pointer speed and left/right button order were updated. These Windows settings affect all mice on this PC. Apple two-button click is stored in the Boot Camp driver preferences. A1657 multi-touch gesture support remains unconfirmed until its 0x12 touch input report is observed.",
                 "Mouse settings applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();
         }
@@ -742,6 +805,12 @@ public sealed class MainForm : Form
 
         _startDiagnosticsButton.Enabled = selectedCanRead && !_diagnosticsRunning;
         _stopDiagnosticsButton.Enabled = _diagnosticsRunning;
+        var supportedA1657Collections = _deviceList.Items.Cast<ListViewItem>()
+            .Select(item => item.Tag)
+            .OfType<HidDeviceInfo>()
+            .Count(device => MagicMouseModeService.TryBuildA1657MultitouchEnableReport(device, out _));
+        _enableA1657Multitouch.Enabled =
+            supportedA1657Collections == 1 && !_modeCommandRunning && !_scanRunning && !_shutdownStarted;
     }
 
     private void AddDevice(HidDeviceInfo device)
