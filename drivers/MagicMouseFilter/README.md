@@ -26,16 +26,16 @@ An empty queue returns `STATUS_NO_MORE_ENTRIES`. The .NET client/parser is in `s
 
 ## Build
 
-The dedicated workflow restores the pinned Microsoft WDK/SDK NuGet packages (10.0.28000.3231) and builds x64 with Visual Studio 2026 on the `windows-2025-vs2026` runner.
+The dedicated workflow restores the pinned Microsoft WDK/SDK NuGet packages (10.0.28000.3231) and builds x64 with Visual Studio 2026 on the `windows-2025-vs2026` runner. The x64 KMDF link, INF stamping, Inf2Cat catalog generation and standalone InfVerif validation pass in CI.
 
-The output is intentionally unsigned development material. The workflow does not sign, install, or deploy the driver.
+The output is intentionally unsigned development material: SYS, stamped INF and unsigned CAT. The workflow does not sign, install, or deploy the driver.
 
 ## Explicit limitations
 
 - This is not yet approved for installation on any user machine.
 - The exact device-stack attachment and user-mode device-interface visibility must be verified on a disposable test system and a real A1657.
-- The prototype has polling rather than a waitable event.
-- No feature-report writes or device-mode changes are implemented.
+- The companion .NET client exists and uses read-only access with polling; there is no waitable event yet.
+- The kernel filter itself never writes feature reports or changes device mode. The desktop app has a separate, explicit one-shot A1657 mode request: it sends `F1 02 01` only after user confirmation and only to one exact A1657 Bluetooth vendor collection with a 3-byte feature report. The request has a four-second timeout. HID transport acceptance is not proof of activation; a real `0x12` touch input report must be observed. This command is never sent automatically or to A1644.
 - The queue size/report cap and handling of cancellation, power transitions, removal, reconnect and sustained input require review and hardware testing.
 - No driver package is trusted or loadable until Microsoft Hardware Dev Center signing and the appropriate validation gates are complete.
 - Do not enable test signing, disable Secure Boot, or disable Memory Integrity to test this prototype.
