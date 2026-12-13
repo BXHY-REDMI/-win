@@ -45,24 +45,28 @@ public sealed class WindowsInputSettingsService
     {
         if (value is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(value));
-        if (!SystemParametersInfoWithNull(SpiSetWheelScrollLines, (uint)value, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange))
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        if (!SystemParametersInfoWithNull(SpiSetWheelScrollLines, (uint)value, IntPtr.Zero,
+                SpifUpdateIniFile | SpifSendChange))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
     public void SetHorizontalScrollCharacters(int value)
     {
         if (value is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(value));
-        if (!SystemParametersInfoWithNull(SpiSetWheelScrollChars, (uint)value, IntPtr.Zero, SpifUpdateIniFile | SpifSendChange))
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        if (!SystemParametersInfoWithNull(SpiSetWheelScrollChars, (uint)value, IntPtr.Zero,
+                SpifUpdateIniFile | SpifSendChange))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
     public void SetPointerSpeed(int value)
     {
         if (value is < 1 or > 20)
             throw new ArgumentOutOfRangeException(nameof(value));
-        if (!SystemParametersInfo(SpiSetMouseSpeed, 0, (IntPtr)value, SpifUpdateIniFile | SpifSendChange))
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        var speed = value;
+        if (!SystemParametersInfoSetMouseSpeed(SpiSetMouseSpeed, 0, ref speed,
+                SpifUpdateIniFile | SpifSendChange))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
     public void SetAppleTwoButtonClick(bool enabled)
@@ -78,16 +82,18 @@ public sealed class WindowsInputSettingsService
             UseShellExecute = true
         });
 
-    private static int ReadSystemParameter(uint action, int fallback)
-    {
-        return SystemParametersInfo(action, 0, out var value, 0) ? unchecked((int)value) : fallback;
-    }
+    private static int ReadSystemParameter(uint action, int fallback) =>
+        SystemParametersInfoGet(action, 0, out var value, 0) ? unchecked((int)value) : fallback;
 
-    [DllImport("user32.dll", SetLastError = true)]
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfo(uint action, uint parameter, out uint value, uint flags);
+    private static extern bool SystemParametersInfoGet(uint action, uint parameter, out uint value, uint flags);
 
-    [DllImport("user32.dll", SetLastError = true)]
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfo(uint action, uint parameter, IntPtr value, uint flags);
+    private static extern bool SystemParametersInfoWithNull(uint action, uint parameter, IntPtr value, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfoSetMouseSpeed(uint action, uint parameter, ref int value, uint flags);
 }
