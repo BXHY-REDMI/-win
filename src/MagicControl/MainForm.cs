@@ -184,12 +184,12 @@ public sealed class MainForm : Form
         if (IsDisposed || !IsHandleCreated)
             return;
 
-        BeginInvoke(() =>
+        BeginInvoke(new Action(() =>
         {
             if (!IsDisposed)
                 _diagnosticStatus.Text =
                     $"Input test running · reads: {e.ReadOperations:N0} · latest read: {e.BytesRead} bytes · {e.Timestamp:HH:mm:ss}";
-        });
+        }));
     }
 
     private void InputReader_ReadError(object? sender, HidInputReadErrorEventArgs e)
@@ -206,7 +206,7 @@ public sealed class MainForm : Form
             _stopDiagnosticsButton.Enabled = false;
             _diagnosticStatus.Text = $"Input read stopped: {e.Exception.Message}";
             UpdateDiagnosticButtons();
-        });
+        }));
     }
 
     private void UpdateDiagnosticButtons()
