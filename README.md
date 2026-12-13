@@ -12,7 +12,7 @@ A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Ma
 - Opt-in asynchronous input-read diagnostics for mouse and trackpad HID collections; keyboard collections remain unopened.
 - Diagnostic UI reports read counts and byte lengths only; raw input reports are discarded.
 - Automatic HID arrival/removal notifications with debounced rescans.
-- Windows-wide mouse wheel speed controls and Apple Boot Camp two-button-click preference.
+- Windows-wide mouse wheel speed, pointer speed (1–20), left/right button swap, and Apple Boot Camp two-button-click preference.
 - Windows Precision Touchpad settings launch plus one-click download, catalog-signature verification and UAC installation of the upstream Windows 11 AMD64 signed PTP driver (not bundled).
 - Reversible Windows-wide Apple modifier-key mapping with a saved registry backup.
 - Battery lookup through Windows Bluetooth battery properties plus a model-specific, read-only Magic Mouse USB-C (PID 0x0323) report 0x90 probe when that collection is exposed.
@@ -26,7 +26,7 @@ A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Ma
 - Magic Mouse 2 A1657: Bluetooth Classic HID, VID 0x004C / PID 0x0269.
 - Magic Keyboard (1st generation) A1644, no numeric keypad: Bluetooth Classic HID, VID 0x004C / PID 0x0267.
 
-These model labels are PID-based identification hints. The application does not yet claim verified touch gestures or battery percentage for either of these two devices. The existing Apple mouse driver should be preserved while its exposed input behavior is investigated. Bluetooth Classic battery behavior must be researched separately from BLE GATT.
+These model labels are PID-based identification hints. The application does not yet claim verified touch gestures or battery percentage for either of these two devices. Windows pointer speed, wheel speed and button-swap controls are system-wide settings, not per-device Magic Mouse controls. The existing Apple mouse driver should be preserved while its exposed input behavior is investigated. Bluetooth Classic battery behavior must be researched separately from BLE GATT.
 
 Closing the main window hides the app in the notification area by default; use the tray menu to reopen or exit. The tray menu can enable or disable launch at sign-in for the current Windows user. Preferences are stored locally in the current user's AppData folder. The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. Input reports are read only after the user explicitly starts diagnostics for an eligible mouse or trackpad collection; raw report bytes are immediately discarded. No Feature Reports are sent and no raw report data is persisted.
 
@@ -44,7 +44,7 @@ Closing the main window hides the app in the notification area by default; use t
 1. Device discovery and descriptor diagnostics. (implemented)
 2. Bounded input-read diagnostics for selected mouse/trackpad collections. (implemented; hardware validation pending)
 3. Device arrival/removal notifications. (implemented)
-4. Mouse scrolling. (Windows wheel settings and Apple driver detection; two-finger surface scrolling still requires the optional Apple-signed filter driver described in the guide)
+4. Mouse settings. (Windows-wide pointer/wheel settings and Apple right-click preference; Magic Mouse touch-surface gesture processing is not implemented.)
 5. Trackpad gestures. (one-click signed Windows 11 AMD64 PTP driver install; device-level validation pending)
 6. Keyboard modifier mapping. (reversible system-wide Windows mapping; per-device remapping is not available in this user-mode build)
 7. Battery status. (Windows Bluetooth property plus characterised Magic Mouse 2024 report; A1657/A1644 battery protocols require verification)
