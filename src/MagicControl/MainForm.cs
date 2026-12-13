@@ -130,7 +130,7 @@ public sealed class MainForm : Form
         _openTouchpadSettings.Click += (_, _) => WindowsInputSettingsService.OpenTouchpadSettings();
         ConfigureButton(_trackpadDriverButton, "Get signed PTP driver", new Point(250, 100), 220);
         trackpadGroup.Controls.Add(_trackpadDriverButton);
-        _trackpadDriverButton.Click += (_, _) => OpenExternal("https://github.com/vitoplantamura/MagicTrackpad2ForWindows/releases");
+        _trackpadDriverButton.Click += async (_, _) => await InstallTrackpadDriverAsync();
 
         var keyboardGroup = CreateGroup("Magic Keyboard", new Point(28, 596), new Size(500, 150));
         AddLabel(keyboardGroup, "Apple modifier layout: swaps Command/Option behavior (Win/Alt).", new Point(16, 28));
@@ -470,6 +470,62 @@ public sealed class MainForm : Form
             _scanRunning = false;
             _scanButton.Enabled = true;
             UpdateDiagnosticButtons();
+        }
+    }
+
+    private async Task InstallTrackpadDriverAsync()
+    {
+        var hasTrackpad = _deviceList.Items.Cast<ListViewItem>()
+            .Select(item => item.Tag)
+            .OfType<HidDeviceInfo>()
+            .Any(device => device.DeviceType.Contains("Trackpad", StringComparison.OrdinalIgnoreCase));
+
+        var prompt = hasTrackpad
+            ? "Magic Trackpad detected. Magic Control will download the upstream Windows 11 AMD64 Microsoft-signed Precision Touchpad driver, verify its catalog signature, then ask Windows for administrator approval to install it.\n\nIf Magic Utilities, Trackpad++, or an older Apple trackpad driver is installed, remove the conflicting driver first. The upstream driver is GPL-2.0 and is downloaded directly; it is not bundled with Magic Control. Continue?"
+            : "No Magic Trackpad collection is currently detected. You can still install the upstream Windows 11 AMD64 Microsoft-signed Precision Touchpad driver. It will only bind to supported hardware. The installer will verify the catalog signature and ask for administrator approval. Remove conflicting Magic Utilities, Trackpad++, or older Apple trackpad drivers first. Continue?";
+
+        if (MessageBox.Show(this, prompt, "Install signed Magic Trackpad driver",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        _trackpadDriverButton.Enabled = false;
+        try
+        {
+            var progress = new Progress<string>(message => _trackpadDriverStatus.Text = message);
+            var installer = new TrackpadDriverInstaller();
+            var prepared = await installer.DownloadAndPrepareAsync(progress);
+
+            _trackpadDriverStatus.Text = $"Driver {prepared.Version} verified. Requesting administrator approval…";
+            using var worker = TrackpadDriverInstaller.StartElevatedInstall(prepared.InfPath);
+            await worker.WaitForExitAsync();
+
+            if (worker.ExitCode != 0 && worker.ExitCode != 3010)
+                throw new InvalidOperationException($"Windows PnPUtil failed with exit code {worker.ExitCode}.");
+
+            _trackpadDriverStatus.Text = worker.ExitCode == 3010
+                ? "Driver installed. Windows requested a restart to finish activation."
+                : "Signed driver installed. Reconnect the Magic Trackpad if gestures are not active yet.";
+
+            MessageBox.Show(this,
+                worker.ExitCode == 3010
+                    ? "The signed Magic Trackpad driver was installed. Restart Windows to complete activation."
+                    : "The signed Magic Trackpad driver was installed. Reconnect the trackpad, then configure gestures in Windows Settings.",
+                "Trackpad driver installed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            RefreshFeatureStatus();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            _trackpadDriverStatus.Text = "Driver installation was cancelled at the Windows administrator prompt.";
+        }
+        catch (Exception ex)
+        {
+            _trackpadDriverStatus.Text = $"Driver installation failed: {ex.Message}";
+            MessageBox.Show(this, ex.Message, "Trackpad driver installation failed",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _trackpadDriverButton.Enabled = true;
         }
     }
 
