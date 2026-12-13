@@ -14,6 +14,12 @@ internal static class Program
             return;
         }
 
+        if (args.Length == 2 && args[0] == "--install-trackpad-driver")
+        {
+            Environment.ExitCode = TrackpadDriverInstaller.RunElevatedInstall(args[1]);
+            return;
+        }
+
         ApplicationConfiguration.Initialize();
         var startHidden = args.Any(arg =>
             string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase));
