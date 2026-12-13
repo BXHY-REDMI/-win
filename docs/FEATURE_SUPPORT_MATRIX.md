@@ -28,7 +28,7 @@ The PID-to-model labels are identification hints, not proof that a feature works
 
 ## Validation status
 
-- Windows CI validates compile and self-contained publish only. The one-click PTP installer downloads and verifies the signed package at runtime; the package is not embedded.
+- Windows CI validates restore, compile, self-contained publish, Inno Setup installer compilation, portable ZIP creation and package integrity. It does not execute the installer on a real desktop. The one-click PTP installer downloads and verifies the signed package at runtime; the package is not embedded.
 - No Magic device is attached to the build runner; CI cannot prove hardware behavior.
 - No unsigned driver, Windows test-signing mode, or Memory Integrity disablement is required or requested.
 - Per-model support remains gated on real hardware evidence for the exact PID, connection mode and driver stack.
