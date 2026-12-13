@@ -100,7 +100,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
                 filterClient = new MagicMouseFilterClient();
                 try
                 {
-                    if (!filterClient.TryOpen())
+                    if (!filterClient.TryOpen(device))
                     {
                         filterClient.Dispose();
                         filterClient = null;
