@@ -31,9 +31,9 @@ jobs:
         shell: pwsh
         run: |
           nuget restore drivers/packages.config -PackagesDirectory drivers/packages
-          $stamp = Get-ChildItem "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231" -Recurse -Filter stampinf.exe | Select-Object -First 1
-          if (!$stamp) { throw "WDK NuGet package did not provide stampinf.exe." }
-          Write-Host "stampinf: $($stamp.FullName)"
+          $stamp = "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231/c/bin/10.0.28000.0/x64/stampinf.exe"
+          if (!(Test-Path $stamp)) { throw "WDK NuGet package did not provide the x64 stampinf.exe at the expected path." }
+          Write-Host "stampinf: $((Resolve-Path $stamp).Path)"
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
@@ -46,8 +46,9 @@ jobs:
       - name: Validate INF with the WDK InfVerif tool
         shell: pwsh
         run: |
-          $infverif = Get-ChildItem "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231" -Recurse -Filter InfVerif.exe | Select-Object -First 1
-          if (!$infverif) { throw "WDK NuGet package did not provide InfVerif.exe." }
+          $infverif = Get-ChildItem "drivers/packages/Microsoft.Windows.WDK.x64.10.0.28000.3231" -Recurse -Filter InfVerif.exe |
+            Where-Object { $_.Directory.Name -eq "x64" } | Select-Object -First 1
+          if (!$infverif) { throw "WDK NuGet package did not provide x64 InfVerif.exe." }
           & $infverif.FullName /w "drivers/MagicMouseFilter/MagicMouseFilter.inf"
           if ($LASTEXITCODE -ne 0) { throw "InfVerif rejected the filter INF." }
 
