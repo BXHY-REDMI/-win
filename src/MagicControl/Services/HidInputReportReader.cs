@@ -118,6 +118,8 @@ public sealed class HidInputReportReader : IAsyncDisposable
     {
         var buffer = new byte[reportLength];
         long readOperations = 0;
+        long touchReportsDecoded = 0;
+        long touchReportsRejected = 0;
 
         try
         {
@@ -132,13 +134,20 @@ public sealed class HidInputReportReader : IAsyncDisposable
                 readOperations++;
                 try
                 {
-                    if (touchProcessor is not null && bytesRead == reportLength &&
-                        touchProcessor.TryProcess(buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
-                            out var touchFrame, out var gesture))
+                    if (touchProcessor is not null && bytesRead == reportLength)
                     {
-                        RaiseTouchFrame(touchFrame!);
-                        if (gesture is not null)
-                            RaiseGesture(gesture);
+                        if (touchProcessor.TryProcess(buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
+                            out var touchFrame, out var gesture))
+                        {
+                            touchReportsDecoded++;
+                            RaiseTouchFrame(touchFrame!);
+                            if (gesture is not null)
+                                RaiseGesture(gesture);
+                        }
+                        else
+                        {
+                            touchReportsRejected++;
+                        }
                     }
                 }
                 finally
@@ -148,7 +157,9 @@ public sealed class HidInputReportReader : IAsyncDisposable
                 RaiseReportRead(new HidInputReportEventArgs(
                     readOperations,
                     bytesRead,
-                    DateTimeOffset.Now));
+                    DateTimeOffset.Now,
+                    touchReportsDecoded,
+                    touchReportsRejected));
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -300,11 +311,15 @@ public sealed class HidInputReportReader : IAsyncDisposable
 public sealed class HidInputReportEventArgs(
     long readOperations,
     int bytesRead,
-    DateTimeOffset timestamp) : EventArgs
+    DateTimeOffset timestamp,
+    long touchReportsDecoded = 0,
+    long touchReportsRejected = 0) : EventArgs
 {
     public long ReadOperations { get; } = readOperations;
     public int BytesRead { get; } = bytesRead;
     public DateTimeOffset Timestamp { get; } = timestamp;
+    public long TouchReportsDecoded { get; } = touchReportsDecoded;
+    public long TouchReportsRejected { get; } = touchReportsRejected;
 }
 
 public sealed class HidInputReadErrorEventArgs(Exception exception) : EventArgs
