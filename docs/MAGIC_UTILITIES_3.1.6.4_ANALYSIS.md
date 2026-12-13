@@ -17,9 +17,9 @@
 | 资源版本文本 | `Magic Utilities Installer 3.1.6.4` |
 | 证书表 | 存在 Authenticode WIN_CERTIFICATE，长度 12,280 bytes |
 | 签名证书主体 | Magic Utilities Pty Ltd |
-| 签发链 | GlobalSign GCC R45 EV CodeSigning CA 2020 / GlobalSign Code Signing Root R45 |
+| 证书链信息 | GlobalSign GCC R45 EV CodeSigning CA 2020 → GlobalSign Code Signing Root R45（根证书信任链尚未在当前 Linux 环境完成验证） |
 
-说明：已读取 PE 头、资源字符串、证书表和证书主体。当前执行环境没有支持 Inno Setup 7.1.1 的提取器，因此尚未得到安装包内部实际释放的文件清单；不能据此声称已经检查过其中的 SYS/INF/DLL/EXE，也不能臆测驱动文件名。证书主体已识别，但本次尚未完成 Authenticode 全量摘要验证。
+说明：已读取 PE 头、资源字符串和 Authenticode 证书表。PKCS#7 签名使用证书公钥验证成功；独立计算的 PE Authenticode SHA-256 与签名内 SPC 摘要完全一致（`9f72fcc7a00904075658be0263f83686579f2446b053eddd9a73ab7b79af38e7`）。签名叶证书主体为 Magic Utilities Pty Ltd，签发者为 GlobalSign GCC R45 EV CodeSigning CA 2020。当前环境未能完成根证书信任验证；后续 Windows CI 将使用 Windows Authenticode 验证结果交叉确认。安装包采用 Inno Setup 7.1.1，旧版 innoextract 1.9 不支持该版本，因此改用一次性 Windows CI runner 进行隔离安装取证；不会在用户电脑上运行安装程序，也不会将厂商二进制上传到仓库。
 
 ## 2. 官方公开功能基线
 
