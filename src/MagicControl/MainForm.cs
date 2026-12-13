@@ -116,9 +116,9 @@ public sealed class MainForm : Form
         ConfigureButton(_applyMouseSettings, "Apply mouse settings", new Point(330, 100), 150);
         mouseGroup.Controls.Add(_applyMouseSettings);
         _applyMouseSettings.Click += (_, _) => ApplyMouseSettings();
-        ConfigureButton(_mouseDriverGuideButton, "Mouse scroll driver guide", new Point(16, 132), 170);
+        ConfigureButton(_mouseDriverGuideButton, "Open Windows mouse settings", new Point(16, 132), 190);
         mouseGroup.Controls.Add(_mouseDriverGuideButton);
-        _mouseDriverGuideButton.Click += (_, _) => OpenExternal("https://drivers.magictray.app/install.html");
+        _mouseDriverGuideButton.Click += (_, _) => OpenExternal("ms-settings:mouse");
 
         var trackpadGroup = CreateGroup("Magic Trackpad", new Point(548, 414), new Size(520, 168));
         _trackpadDriverStatus.AutoSize = true;
@@ -301,8 +301,8 @@ public sealed class MainForm : Form
     {
         var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
         _mouseDriverStatus.Text = mouseDriver
-            ? "Apple Boot Camp mouse driver detected. Scroll speed and two-button click can be configured below."
-            : "Apple scroll filter not detected. Wheel speed can be set here; two-finger surface scrolling needs Apple's signed filter driver. The guide explains its Fast Startup and reboot requirements.";
+            ? "Apple Boot Camp mouse driver detected. A1657 scrolling is handled by that signed driver; this app controls Windows scroll speed and Apple right-click preference. Raw multi-finger gestures are not exposed by this driver."
+            : "Apple scroll filter not detected. Wheel speed can be set here; two-finger scrolling needs a compatible signed Apple driver. This app will not install an unverified or unsigned filter driver.";
         _twoButtonClick.Enabled = mouseDriver;
 
         var ptp = _inputSettings.IsPrecisionTouchpadEnabled;
@@ -322,7 +322,7 @@ public sealed class MainForm : Form
                 _inputSettings.SetAppleTwoButtonClick(_twoButtonClick.Checked);
 
             MessageBox.Show(this,
-                "Windows scroll speed was updated. Scroll speed is a Windows-wide setting. Apple two-button click is stored in the Boot Camp driver preferences.",
+                "Windows scroll speed was updated. Scroll speed is a Windows-wide setting. Apple two-button click is stored in the Boot Camp driver preferences. Multi-finger gesture data is not exposed by the current Apple filter driver.",
                 "Mouse settings applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();
         }
