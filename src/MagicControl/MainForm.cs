@@ -139,8 +139,8 @@ public sealed class MainForm : Form
         ConfigureButton(_restoreKeyboardLayout, "Restore previous layout", new Point(250, 92), 220);
         keyboardGroup.Controls.Add(_applyKeyboardLayout);
         keyboardGroup.Controls.Add(_restoreKeyboardLayout);
-        _applyKeyboardLayout.Click += (_, _) => ApplyKeyboardLayout();
-        _restoreKeyboardLayout.Click += (_, _) => RestoreKeyboardLayout();
+        _applyKeyboardLayout.Click += async (_, _) => await ApplyKeyboardLayoutAsync();
+        _restoreKeyboardLayout.Click += async (_, _) => await RestoreKeyboardLayoutAsync();
 
         var batteryGroup = CreateGroup("Battery", new Point(548, 596), new Size(520, 150));
         _batteryStatus.AutoSize = true;
@@ -333,7 +333,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private void ApplyKeyboardLayout()
+    private async Task ApplyKeyboardLayoutAsync()
     {
         var answer = MessageBox.Show(this,
             "This changes the Windows Scancode Map for the entire PC, not just the Magic Keyboard. It swaps the Windows and Alt modifier keys on every keyboard and requires sign-out or restart. Your previous mapping will be backed up for restoration. Continue?",
@@ -343,8 +343,11 @@ public sealed class MainForm : Form
 
         try
         {
-            AppleKeyboardLayoutService.LaunchElevatedWorker("--apply-apple-keymap");
-            MessageBox.Show(this, "The mapping was submitted with administrator approval. Sign out or restart Windows for it to take effect.",
+            using var worker = AppleKeyboardLayoutService.StartElevatedWorker("--apply-apple-keymap");
+            await worker.WaitForExitAsync();
+            if (worker.ExitCode != 0)
+                throw new InvalidOperationException("Windows rejected the keyboard layout change. The previous mapping remains backed up.");
+            MessageBox.Show(this, "The Apple modifier layout was applied. Sign out or restart Windows for it to take effect.",
                 "Keyboard layout", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();
         }
@@ -359,7 +362,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private void RestoreKeyboardLayout()
+    private async Task RestoreKeyboardLayoutAsync()
     {
         if (MessageBox.Show(this,
             "Restore the keyboard mapping that was saved before Magic Control changed it? This also affects every keyboard and requires sign-out or restart.",
@@ -368,7 +371,10 @@ public sealed class MainForm : Form
 
         try
         {
-            AppleKeyboardLayoutService.LaunchElevatedWorker("--restore-apple-keymap");
+            using var worker = AppleKeyboardLayoutService.StartElevatedWorker("--restore-apple-keymap");
+            await worker.WaitForExitAsync();
+            if (worker.ExitCode != 0)
+                throw new InvalidOperationException("Windows could not restore the saved keyboard mapping.");
             MessageBox.Show(this, "The previous mapping was restored. Sign out or restart Windows for it to take effect.",
                 "Keyboard layout", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();
