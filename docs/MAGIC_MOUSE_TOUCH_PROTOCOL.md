@@ -1,0 +1,19 @@
+# Magic Mouse touch protocol core
+
+This change adds a clean-room, bounded parser for documented multitouch report layouts of Magic Mouse generations 1–3. It validates report ID, total size, and whole 8-byte touch blocks; rejects truncated or mismatched reports and caps input at 256 bytes. The parser is isolated from device I/O so malformed reports cannot reach a gesture engine.
+
+## Integration status
+
+The parser is compiled into Magic Control and has a standalone regression test runner. It is NOT yet connected to a live A1657 input source. The current Windows Apple HID stack exposes ordinary mouse reports; long touch frames and the multitouch mode switch require a device-specific HID lower-filter driver. This parser alone does not enable gestures.
+
+## Layouts implemented
+
+- Generation 2/3: report ID 0x12, 14-byte header, signed 16-bit X/Y deltas, then 8-byte touch records.
+- Generation 1: report ID 0x29, 6-byte header, packed signed 10-bit X/Y deltas, then 8-byte touch records.
+- Touch records: 4-bit contact ID, signed 12-bit coordinates, major/minor/size/orientation and touch state.
+
+Protocol values are based on clean-room observations and public protocol notes. Exact device/transport validation remains a release gate.
+
+## Validation
+
+CI runs the standalone protocol regression runner on every build. It covers coordinate decoding, header parsing, generation-1 packed deltas, report-ID rejection and truncated-report rejection. It does not replace Bluetooth/USB hardware testing.

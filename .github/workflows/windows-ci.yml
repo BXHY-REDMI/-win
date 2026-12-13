@@ -28,6 +28,9 @@ jobs:
       - name: Build
         run: dotnet build src/MagicControl.sln --configuration Release --no-restore
 
+      - name: Run touch protocol regression tests
+        run: dotnet run --project tests/MagicControl.ProtocolTests/MagicControl.ProtocolTests.csproj --configuration Release
+
       - name: Publish self-contained win-x64
         run: dotnet publish src/MagicControl/MagicControl.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false --output artifacts/MagicControl
 
