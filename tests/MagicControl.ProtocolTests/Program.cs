@@ -53,7 +53,7 @@ static class Program
         var g=e.Process(Frame(P(1,120,5)));
         Equal(GestureKind.SwipeRight,g!.Kind);
         if(e.Process(Frame(P(1,180,5))) is not null) throw new Exception("Swipe repeated before touch release.");
-        e.Process(Frame()); Equal(GestureKind.SwipeLeft,e.Process(Frame(P(1,-100,0)))?.Kind);
+        e.Process(Frame()); e.Process(Frame(P(1,-100,0))); Equal(GestureKind.SwipeLeft,e.Process(Frame(P(1,-220,0)))?.Kind);
     }
     static void TwoFingerScrollUsesAccumulatedDelta()
     {
