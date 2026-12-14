@@ -38,6 +38,7 @@ public sealed class MainForm : Form
     private readonly Label _keyboardDeviceName = new();
     private readonly Label _keyboardModelInfo = new();
     private readonly Label _keyboardConnectionInfo = new();
+    private readonly Label _keyboardDriverStatus = new();
     private readonly Label _batteryStatus = new();
     private readonly Button _scanButton = new();
     private readonly CheckBox _enableGestureActions = new();
@@ -666,14 +667,11 @@ public sealed class MainForm : Form
         device.Controls.Add(deviceStack);
 
         var about = CreateGroup("软件与驱动", Point.Empty, Size.Empty);
-        about.Controls.Add(new Label
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(18),
-            Text = "A1644 专用 Fn / 媒体键映射尚未实现。\r\n当前可用的修饰键布局由 Windows 全局扫描码映射提供，会影响本机所有键盘。",
-            ForeColor = Color.FromArgb(76, 82, 89),
-            TextAlign = ContentAlignment.MiddleLeft
-        });
+        _keyboardDriverStatus.Dock = DockStyle.Fill;
+        _keyboardDriverStatus.Padding = new Padding(18);
+        _keyboardDriverStatus.ForeColor = Color.FromArgb(76, 82, 89);
+        _keyboardDriverStatus.TextAlign = ContentAlignment.MiddleLeft;
+        about.Controls.Add(_keyboardDriverStatus);
         left.Controls.Add(device, 0, 0);
         left.Controls.Add(about, 0, 1);
 
@@ -746,8 +744,8 @@ public sealed class MainForm : Form
             TextAlign = ContentAlignment.MiddleLeft
         }, 0, 3);
         var keyboardButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
-        ConfigureButton(_applyKeyboardLayout, "应用 Apple 键盘布局", Point.Empty, 190);
-        ConfigureButton(_restoreKeyboardLayout, "恢复之前的布局", Point.Empty, 170);
+        ConfigureButton(_applyKeyboardLayout, "交换 A1644 Win / Alt", Point.Empty, 190);
+        ConfigureButton(_restoreKeyboardLayout, "恢复 A1644 默认映射", Point.Empty, 190);
         _applyKeyboardLayout.Click += async (_, _) => await ApplyKeyboardLayoutAsync();
         _restoreKeyboardLayout.Click += async (_, _) => await RestoreKeyboardLayoutAsync();
         keyboardButtons.Controls.Add(_applyKeyboardLayout);
@@ -1045,6 +1043,21 @@ public sealed class MainForm : Form
             _keyboardConnectionInfo.Text = "已连接 · 键盘集合不会被输入诊断器打开";
         }
 
+        var keyboardFilterAvailable = false;
+        try
+        {
+            using var keyboardFilter = new MagicKeyboardFilterClient();
+            keyboardFilterAvailable = keyboardFilter.TryOpen();
+        }
+        catch { }
+        _applyKeyboardLayout.Enabled = keyboard is not null && keyboardFilterAvailable;
+        _restoreKeyboardLayout.Enabled = keyboard is not null && keyboardFilterAvailable;
+        _keyboardDriverStatus.Text = keyboard is null
+            ? "A1644 未连接。专用键盘过滤器只匹配 A1644，不会改变其他键盘。"
+            : keyboardFilterAvailable
+                ? "A1644 专用键盘过滤器已连接。可应用设备级 Win / Alt 映射。Fn 媒体键协议仍在验证。"
+                : "已检测到 A1644。专用键盘过滤器尚未签名部署；当前 Windows 键盘输入栈不会被修改。";
+
         var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
         _mouseDriverStatus.Text = mouseDriver
             ? "已检测到 Apple 鼠标驱动。下方设置作用于所有鼠标；A1657 手势需真实触控帧验证。"
@@ -1055,7 +1068,6 @@ public sealed class MainForm : Form
         _trackpadDriverStatus.Text = ptp
             ? "本机已启用 Windows 精确式触控板。若妙控板使用兼容的 PTP 驱动，可在下方配置 Windows 原生多指手势。"
             : "本机尚未启用 Windows 精确式触控板。使用原生多指手势需要兼容且已签名的妙控板 PTP 驱动。";
-        _restoreKeyboardLayout.Enabled = AppleKeyboardLayoutService.IsAppleLayoutBackupAvailable;
     }
 
     private async Task EnableA1657MultitouchAsync()
@@ -1134,62 +1146,54 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task ApplyKeyboardLayoutAsync()
+    private Task ApplyKeyboardLayoutAsync()
     {
-        var answer = MessageBox.Show(this,
-            "此设置修改整台电脑的 Windows 扫描码映射，不只影响妙控键盘。它会交换所有键盘上的 Windows 与 Alt 修饰键，并需注销或重启后生效。原有映射会先备份以便恢复。是否继续？",
-            "应用系统级 Apple 键盘布局", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-        if (answer != DialogResult.Yes)
-            return;
-
         try
         {
-            using var worker = AppleKeyboardLayoutService.StartElevatedWorker("--apply-apple-keymap");
-            await worker.WaitForExitAsync();
-            if (worker.ExitCode != 0)
-                throw new InvalidOperationException("Windows 拒绝了键盘布局更改。原有映射备份仍保留，可稍后恢复。");
-            MessageBox.Show(this, "Apple 修饰键布局已应用。请注销或重启 Windows 后生效。",
-                "键盘布局", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            using var filter = new MagicKeyboardFilterClient();
+            if (!filter.TryOpen())
+                throw new InvalidOperationException("A1644 专用过滤器尚未签名并部署，未修改任何键盘设置。");
+            filter.SetRules(CreateA1644AppleModifierMap());
+            _status.Text = "已向 A1644 键盘过滤器应用 Win / Alt 映射。";
+            MessageBox.Show(this, "A1644 专用 Win / Alt 映射已应用；其他键盘不受影响。",
+                "A1644 键盘映射", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();
-        }
-        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            // The user cancelled the UAC prompt.
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, $"键盘映射失败：{ex.Message}", "键盘设置失败",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+        return Task.CompletedTask;
     }
 
-    private async Task RestoreKeyboardLayoutAsync()
+    private Task RestoreKeyboardLayoutAsync()
     {
-        if (MessageBox.Show(this,
-            "是否恢复 Magic Control 修改前保存的键盘映射？恢复操作同样影响本机所有键盘，并需注销或重启后生效。",
-            "恢复键盘布局", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-            return;
-
         try
         {
-            using var worker = AppleKeyboardLayoutService.StartElevatedWorker("--restore-apple-keymap");
-            await worker.WaitForExitAsync();
-            if (worker.ExitCode != 0)
-                throw new InvalidOperationException("Windows 无法恢复已保存的键盘映射。");
-            MessageBox.Show(this, "已恢复之前的键盘映射。请注销或重启 Windows 后生效。",
-                "键盘布局", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            using var filter = new MagicKeyboardFilterClient();
+            if (!filter.TryOpen())
+                throw new InvalidOperationException("A1644 专用过滤器尚未签名并部署，未修改任何键盘设置。");
+            filter.SetRules(Array.Empty<MagicKeyboardMapRule>());
+            MessageBox.Show(this, "已清除 A1644 专用映射，其他键盘不受影响。",
+                "A1644 键盘映射", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();
-        }
-        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            // The user cancelled the UAC prompt.
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, $"恢复键盘映射失败：{ex.Message}", "恢复失败",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+        return Task.CompletedTask;
     }
+
+    private static IReadOnlyList<MagicKeyboardMapRule> CreateA1644AppleModifierMap() => new[]
+    {
+        new MagicKeyboardMapRule(0x5B, 0x38, 0x0002, 0x0000),
+        new MagicKeyboardMapRule(0x38, 0x5B, 0x0000, 0x0002),
+        new MagicKeyboardMapRule(0x5C, 0x38, 0x0002, 0x0002),
+        new MagicKeyboardMapRule(0x38, 0x5C, 0x0002, 0x0002)
+    };
 
     private static void OpenExternal(string url)
     {

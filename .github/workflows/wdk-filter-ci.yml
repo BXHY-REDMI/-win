@@ -70,6 +70,9 @@ jobs:
         shell: pwsh
         run: |
           msbuild drivers/MagicMouseFilter/MagicMouseFilter.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
+          if ($LASTEXITCODE -ne 0) { throw "A1657 filter build failed." }
+          msbuild drivers/MagicKeyboardFilter/MagicKeyboardFilter.vcxproj /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off
+          if ($LASTEXITCODE -ne 0) { throw "A1644 filter build failed." }
 
       - name: Validate INF with the WDK InfVerif tool
         shell: pwsh
@@ -78,7 +81,9 @@ jobs:
             Where-Object { $_.Directory.Name -eq "x64" } | Select-Object -First 1
           if (!$infverif) { throw "WDK NuGet package did not provide x64 InfVerif.exe." }
           & $infverif.FullName /w "drivers/MagicMouseFilter/MagicMouseFilter.inf"
-          if ($LASTEXITCODE -ne 0) { throw "InfVerif rejected the filter INF." }
+          if ($LASTEXITCODE -ne 0) { throw "InfVerif rejected the A1657 filter INF." }
+          & $infverif.FullName /w "drivers/MagicKeyboardFilter/MagicKeyboardFilter.inf"
+          if ($LASTEXITCODE -ne 0) { throw "InfVerif rejected the A1644 filter INF." }
 
       - name: Verify driver outputs
         shell: pwsh
@@ -93,6 +98,16 @@ jobs:
           if ((Get-Item $sys).Length -lt 4096) { throw "Driver binary is unexpectedly small: $sys" }
           Get-FileHash $sys,$inf,$cat -Algorithm SHA256 | Format-List
 
+          $keyboardPackage = "drivers/MagicKeyboardFilter/bin/x64/Release/MagicKeyboardFilter"
+          $keyboardSys = Join-Path $keyboardPackage "MagicKeyboardFilter.sys"
+          $keyboardInf = Join-Path $keyboardPackage "MagicKeyboardFilter.inf"
+          $keyboardCat = Join-Path $keyboardPackage "magickeyboardfilter.cat"
+          foreach ($file in @($keyboardSys, $keyboardInf, $keyboardCat)) {
+            if (!(Test-Path $file)) { throw "Missing A1644 driver package output: $file" }
+          }
+          if ((Get-Item $keyboardSys).Length -lt 4096) { throw "A1644 driver binary is unexpectedly small." }
+          Get-FileHash $keyboardSys,$keyboardInf,$keyboardCat -Algorithm SHA256 | Format-List
+
       - name: Upload unsigned development build
         uses: actions/upload-artifact@v4
         with:
@@ -101,5 +116,8 @@ jobs:
             drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter/MagicMouseFilter.sys
             drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter/MagicMouseFilter.inf
             drivers/MagicMouseFilter/bin/x64/Release/MagicMouseFilter/magicmousefilter.cat
+            drivers/MagicKeyboardFilter/bin/x64/Release/MagicKeyboardFilter/MagicKeyboardFilter.sys
+            drivers/MagicKeyboardFilter/bin/x64/Release/MagicKeyboardFilter/MagicKeyboardFilter.inf
+            drivers/MagicKeyboardFilter/bin/x64/Release/MagicKeyboardFilter/magickeyboardfilter.cat
           if-no-files-found: error
           retention-days: 14

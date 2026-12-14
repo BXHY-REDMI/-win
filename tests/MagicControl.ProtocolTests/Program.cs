@@ -21,6 +21,7 @@ static class Program
             GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite(); GestureActionMappingIsDeterministic();
             DriverArchiveRejectsTraversalAndDuplicatePaths(); DriverArchiveExtractsValidPackage();
             MagicMouseFilterPacketIsValidated(); FilterCaptureRequiresUniqueSelectedA1657(); A1657ModeReportIsStrictlyTargeted();
+            MagicKeyboardMapPacketIsValidated();
             BluetoothReconnectRequiresOneExactCollection();
             Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
@@ -437,6 +438,37 @@ static class Program
         if (HidDeviceRecoveryMatcher.FindUniqueMatch(original with { DeviceInstanceId = string.Empty },
                 new[] { reconnected }) is not null)
             throw new Exception("A reconnect without a PnP identity was accepted.");
+    }
+
+    static void MagicKeyboardMapPacketIsValidated()
+    {
+        var packet = MagicKeyboardFilterClient.CreateMapPacket(new[]
+        {
+            new MagicKeyboardMapRule(0x5B, 0x38, 0x0002, 0x0000)
+        });
+        Equal(264, packet.Length);
+        Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(0, 4)));
+        Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(4, 4)));
+        Equal((ushort)0x5B, BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(8, 2)));
+        Equal((ushort)0x38, BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(10, 2)));
+        Equal((ushort)0x0002, BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(12, 2)));
+        Equal((ushort)0x0000, BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(14, 2)));
+
+        try
+        {
+            _ = MagicKeyboardFilterClient.CreateMapPacket(
+                Enumerable.Repeat(new MagicKeyboardMapRule(1, 2, 0, 0), 33).ToArray());
+            throw new Exception("An over-capacity A1644 keyboard map was accepted.");
+        }
+        catch (ArgumentOutOfRangeException) { }
+
+        try
+        {
+            _ = MagicKeyboardFilterClient.CreateMapPacket(
+                new[] { new MagicKeyboardMapRule(0x5B, 0x38, 0x0001, 0) });
+            throw new Exception("Unsupported keyboard input flags were accepted in an A1644 map.");
+        }
+        catch (ArgumentOutOfRangeException) { }
     }
 
     static void DriverArchiveRejectsTraversalAndDuplicatePaths()

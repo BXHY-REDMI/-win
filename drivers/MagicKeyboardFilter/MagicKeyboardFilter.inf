@@ -1,0 +1,58 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=HIDClass
+ClassGuid={745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
+Provider=%Provider%
+DriverVer=12/14/2026,0.1.0.0
+CatalogFile=MagicKeyboardFilter.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0...19041
+
+[Models.NTamd64.10.0...19041]
+%DeviceDesc%=Install,HID\{00001124-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&0267&Col01
+
+[DestinationDirs]
+DriverCopy=13
+
+[SourceDisksNames]
+1=%DiskName%
+
+[SourceDisksFiles]
+MagicKeyboardFilter.sys=1
+
+[Install.NT]
+CopyFiles=DriverCopy
+
+[DriverCopy]
+MagicKeyboardFilter.sys
+
+[Install.NT.Services]
+AddService=MagicKeyboardFilter,,ServiceInstall
+AddService=,2
+
+[Install.NT.Filters]
+AddFilter=MagicKeyboardFilter,,FilterInstall
+
+[FilterInstall]
+FilterPosition=Upper
+
+[Install.NT.Wdf]
+KmdfService=MagicKeyboardFilter,WdfSection
+
+[WdfSection]
+KmdfLibraryVersion=1.31
+
+[ServiceInstall]
+DisplayName=%ServiceDesc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\MagicKeyboardFilter.sys
+
+[Strings]
+Provider="ZERO IMAGO"
+DeviceDesc="Magic Control A1644 keyboard input filter (development)"
+ServiceDesc="Magic Control A1644 keyboard input filter"
+DiskName="Magic Control A1644 filter driver"
