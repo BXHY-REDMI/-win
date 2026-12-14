@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 using MagicControl.Models;
 
@@ -63,16 +64,20 @@ public sealed class HidDeviceDiscoveryService
                 try
                 {
                     Marshal.WriteInt32(detailBuffer, IntPtr.Size == 8 ? 8 : 6);
+                    var devInfo = new SpDeviceInfoData { Size = Marshal.SizeOf<SpDeviceInfoData>() };
                     if (!SetupDiGetDeviceInterfaceDetail(
                         deviceInfoSet, ref interfaceData, detailBuffer,
-                        requiredSize, ref requiredSize, IntPtr.Zero))
+                        requiredSize, ref requiredSize, ref devInfo))
                         continue;
 
                     var path = Marshal.PtrToStringUni(IntPtr.Add(detailBuffer, 4));
                     if (string.IsNullOrWhiteSpace(path))
                         continue;
 
-                    var device = TryReadAppleDevice(path);
+                    var instanceId = ReadDeviceInstanceId(deviceInfoSet, ref devInfo);
+                    if (string.IsNullOrWhiteSpace(instanceId))
+                        continue;
+                    var device = TryReadAppleDevice(path, instanceId);
                     if (device is not null)
                         devices.Add(device);
                 }
@@ -93,7 +98,7 @@ public sealed class HidDeviceDiscoveryService
             .ToArray();
     }
 
-    private static HidDeviceInfo? TryReadAppleDevice(string path)
+    private static HidDeviceInfo? TryReadAppleDevice(string path, string deviceInstanceId)
     {
         using var handle = CreateFile(
             path, 0, FileShareRead | FileShareWrite,
@@ -125,7 +130,39 @@ public sealed class HidDeviceDiscoveryService
             caps.Usage,
             caps.InputReportByteLength,
             caps.OutputReportByteLength,
-            caps.FeatureReportByteLength);
+            caps.FeatureReportByteLength)
+        {
+            DeviceInstanceId = deviceInstanceId,
+            ParentDeviceInstanceIds = ReadParentDeviceInstanceIds(deviceInstanceId)
+        };
+    }
+
+
+    private static string ReadDeviceInstanceId(IntPtr deviceInfoSet, ref SpDeviceInfoData deviceInfo)
+    {
+        var buffer = new StringBuilder(512);
+        return SetupDiGetDeviceInstanceId(deviceInfoSet, ref deviceInfo, buffer, buffer.Capacity, out _)
+            ? buffer.ToString()
+            : string.Empty;
+    }
+
+    private static IReadOnlyList<string> ReadParentDeviceInstanceIds(string instanceId)
+    {
+        var parents = new List<string>();
+        if (CM_Locate_DevNode(out var devInst, instanceId, 0) != 0)
+            return parents;
+
+        for (var depth = 0; depth < 32; depth++)
+        {
+            if (CM_Get_Parent(out var parent, devInst, 0) != 0)
+                break;
+            devInst = parent;
+            var buffer = new StringBuilder(512);
+            if (CM_Get_Device_ID(devInst, buffer, (uint)buffer.Capacity, 0) != 0)
+                break;
+            parents.Add(buffer.ToString());
+        }
+        return parents;
     }
 
     private static bool IsAppleVendorId(ushort vendorId) =>
@@ -177,6 +214,15 @@ public sealed class HidDeviceDiscoveryService
         public ushort VendorId;
         public ushort ProductId;
         public ushort VersionNumber;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SpDeviceInfoData
+    {
+        public int Size;
+        public Guid ClassGuid;
+        public uint DevInst;
+        public IntPtr Reserved;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -270,7 +316,22 @@ public sealed class HidDeviceDiscoveryService
     private static extern bool SetupDiGetDeviceInterfaceDetail(
         IntPtr deviceInfoSet, ref SpDeviceInterfaceData deviceInterfaceData,
         IntPtr deviceInterfaceDetailData, int deviceInterfaceDetailDataSize,
-        ref int requiredSize, IntPtr deviceInfoData);
+        ref int requiredSize, ref SpDeviceInfoData deviceInfoData);
+
+    [DllImport("setupapi.dll", EntryPoint = "SetupDiGetDeviceInstanceIdW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiGetDeviceInstanceId(
+        IntPtr deviceInfoSet, ref SpDeviceInfoData deviceInfoData,
+        StringBuilder deviceInstanceId, int deviceInstanceIdSize, out int requiredSize);
+
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Locate_DevNodeW", CharSet = CharSet.Unicode)]
+    private static extern int CM_Locate_DevNode(out uint deviceInstance, string deviceId, uint flags);
+
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Parent")]
+    private static extern int CM_Get_Parent(out uint parentDeviceInstance, uint deviceInstance, uint flags);
+
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_Device_IDW", CharSet = CharSet.Unicode)]
+    private static extern int CM_Get_Device_ID(uint deviceInstance, StringBuilder buffer, uint bufferLength, uint flags);
 
     [DllImport("setupapi.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
