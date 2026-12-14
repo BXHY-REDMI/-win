@@ -40,7 +40,10 @@ public sealed class HidInputReportReader : IAsyncDisposable
     public event EventHandler<MagicMouseTouchFrameEventArgs>? TouchFrameReceived;
     public event EventHandler<MagicMouseGestureEventArgs>? GestureRecognized;
 
-    public async Task StartAsync(HidDeviceInfo device, CancellationToken cancellationToken = default)
+    public async Task StartAsync(
+        HidDeviceInfo device,
+        CancellationToken cancellationToken = default,
+        GestureEngineOptions? gestureOptions = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         cancellationToken.ThrowIfCancellationRequested();
@@ -94,7 +97,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
 
             var cancellation = new CancellationTokenSource();
             _touchProcessor = MagicMouseTouchProcessor.IsSupportedDevice(device)
-                ? new MagicMouseTouchProcessor(device)
+                ? new MagicMouseTouchProcessor(device, gestureOptions)
                 : null;
 
             MagicMouseFilterClient? filterClient = null;

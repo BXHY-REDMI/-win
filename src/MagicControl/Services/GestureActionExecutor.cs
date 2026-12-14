@@ -10,7 +10,7 @@ namespace MagicControl.Services;
 /// </summary>
 public static class GestureActionExecutor
 {
-    private const ushort VkLWin = 0x5B, VkControl = 0x11, VkLeft = 0x25, VkRight = 0x27;
+    private const ushort VkLWin = 0x5B, VkControl = 0x11, VkAlt = 0x12, VkLeft = 0x25, VkRight = 0x27;
     private const uint KeyExtended = 0x0001, KeyUp = 0x0002;
     private const uint MouseWheel = 0x0800, MouseHorizontalWheel = 0x1000;
 
@@ -34,6 +34,11 @@ public static class GestureActionExecutor
                     break;
             }
         }
+    }
+
+    public static void ExecuteBrowserNavigation(bool back)
+    {
+        SendChord(VkAlt, back ? (ushort)0x25 : (ushort)0x27);
     }
 
     private static bool IsExtendedKey(ushort key) =>

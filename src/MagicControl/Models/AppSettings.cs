@@ -5,6 +5,10 @@ public sealed class AppSettings
     public bool StartWithWindows { get; set; }
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool EnableGestureActions { get; set; } = false;
+    public bool EnableSwipeNavigation { get; set; } = true;
+    public bool InvertSwipeNavigation { get; set; }
+    public bool EnableDesktopSwipeActions { get; set; } = true;
+    public int GestureSensitivity { get; set; } = 5;
 
     public static string SettingsDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagicControl");

@@ -38,6 +38,10 @@ public sealed class MainForm : Form
     private readonly Label _batteryStatus = new();
     private readonly Button _scanButton = new();
     private readonly CheckBox _enableGestureActions = new();
+    private readonly CheckBox _enableSwipeNavigation = new();
+    private readonly CheckBox _invertSwipeNavigation = new();
+    private readonly CheckBox _enableDesktopSwipeActions = new();
+    private readonly TrackBar _gestureSensitivity = new() { Minimum = 1, Maximum = 10, TickFrequency = 1, Width = 260 };
     private readonly NumericUpDown _verticalScrollLines = new();
     private readonly NumericUpDown _horizontalScrollLines = new();
     private readonly NumericUpDown _pointerSpeed = new();
@@ -512,12 +516,24 @@ public sealed class MainForm : Form
         right.RowStyles.Add(new RowStyle(SizeType.Percent, 28));
         right.RowStyles.Add(new RowStyle(SizeType.Percent, 47));
         right.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
-        right.Controls.Add(CreateGestureGroup("单指手势", new[]
-        {
-            "快速左右滑动：后退 / 前进",
-            "交换滑动方向",
-            "手势灵敏度"
-        }), 0, 0);
+        var singleGestureGroup = CreateGroup("单指手势", Point.Empty, Size.Empty);
+        var singleGestureFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        _enableSwipeNavigation.Text = "快速左右滑动：后退 / 前进";
+        _enableSwipeNavigation.AutoSize = true;
+        _enableSwipeNavigation.Checked = _settings.EnableSwipeNavigation;
+        _enableSwipeNavigation.CheckedChanged += (_, _) => SaveGestureSettings();
+        _invertSwipeNavigation.Text = "交换滑动方向";
+        _invertSwipeNavigation.AutoSize = true;
+        _invertSwipeNavigation.Checked = _settings.InvertSwipeNavigation;
+        _invertSwipeNavigation.CheckedChanged += (_, _) => SaveGestureSettings();
+        singleGestureFlow.Controls.Add(_enableSwipeNavigation);
+        singleGestureFlow.Controls.Add(_invertSwipeNavigation);
+        singleGestureFlow.Controls.Add(new Label { Text = "灵敏度", AutoSize = true, Padding = new Padding(4, 8, 0, 0) });
+        _gestureSensitivity.Value = Math.Clamp(_settings.GestureSensitivity, 1, 10);
+        _gestureSensitivity.ValueChanged += (_, _) => SaveGestureSettings();
+        singleGestureFlow.Controls.Add(_gestureSensitivity);
+        singleGestureGroup.Controls.Add(singleGestureFlow);
+        right.Controls.Add(singleGestureGroup, 0, 0);
         var twoFinger = CreateGroup("双指手势", Point.Empty, Size.Empty);
         var twoFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
         _enableGestureActions.Text = "启用已识别手势的系统操作";
@@ -530,7 +546,11 @@ public sealed class MainForm : Form
             catch (Exception ex) { MessageBox.Show(this, $"保存手势设置失败：{ex.Message}", "设置保存失败", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         };
         twoFlow.Controls.Add(_enableGestureActions);
-        twoFlow.Controls.Add(CreateUnavailableOption("快速滑动切换桌面 / 任务视图", "需要真实 A1657 手势报告。"));
+        _enableDesktopSwipeActions.Text = "启用上下滑动的 Windows 桌面 / 任务视图操作";
+        _enableDesktopSwipeActions.AutoSize = true;
+        _enableDesktopSwipeActions.Checked = _settings.EnableDesktopSwipeActions;
+        _enableDesktopSwipeActions.CheckedChanged += (_, _) => SaveGestureSettings();
+        twoFlow.Controls.Add(_enableDesktopSwipeActions);
         twoFlow.Controls.Add(CreateUnavailableOption("滑动与键盘动画", "当前版本未实现动画层。"));
         twoFinger.Controls.Add(twoFlow);
         right.Controls.Add(twoFinger, 0, 1);
@@ -545,6 +565,26 @@ public sealed class MainForm : Form
         grid.Controls.Add(center, 1, 0);
         grid.Controls.Add(right, 2, 0);
         return grid;
+    }
+
+    private void SaveGestureSettings()
+    {
+        _settings.EnableSwipeNavigation = _enableSwipeNavigation.Checked;
+        _settings.InvertSwipeNavigation = _invertSwipeNavigation.Checked;
+        _settings.EnableDesktopSwipeActions = _enableDesktopSwipeActions.Checked;
+        _settings.GestureSensitivity = _gestureSensitivity.Value;
+        try { _settings.Save(); }
+        catch (Exception ex) { MessageBox.Show(this, $"保存手势设置失败：{ex.Message}", "设置保存失败", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    private GestureEngineOptions CreateGestureOptions()
+    {
+        var sensitivity = Math.Clamp(_settings.GestureSensitivity, 1, 10);
+        var factor = (11 - sensitivity) / 6.0;
+        return new GestureEngineOptions(
+            SwipeThreshold: 90 * factor,
+            ScrollThreshold: 18 * factor,
+            PinchDistanceThreshold: 24 * factor);
     }
 
     private static void AddSettingsLabel(TableLayoutPanel panel, string text, int row)
@@ -1330,7 +1370,7 @@ public sealed class MainForm : Form
         {
             _lastTouchText = null;
             _lastGestureText = null;
-            await _inputReader.StartAsync(device);
+            await _inputReader.StartAsync(device, gestureOptions: CreateGestureOptions());
             Interlocked.Exchange(ref _diagnosticsSessionId, _inputReader.SessionId);
             _diagnosticsDevice = device;
             _pendingReconnectDevice = null;
@@ -1383,7 +1423,7 @@ public sealed class MainForm : Form
 
         try
         {
-            await _inputReader.StartAsync(replacement);
+            await _inputReader.StartAsync(replacement, gestureOptions: CreateGestureOptions());
             Interlocked.Exchange(ref _diagnosticsSessionId, _inputReader.SessionId);
             _diagnosticsDevice = replacement;
             _pendingReconnectDevice = null;
@@ -1476,7 +1516,27 @@ public sealed class MainForm : Form
                 _diagnosticStatus.Text = $"A1657 已识别手势：{gestureText}";
                 if (_enableGestureActions.Checked)
                 {
-                    try { GestureActionExecutor.Execute(gesture); }
+                    try
+                    {
+                        if (gesture.Kind is GestureKind.SwipeLeft or GestureKind.SwipeRight)
+                        {
+                            if (_enableSwipeNavigation.Checked)
+                            {
+                                var back = gesture.Kind == GestureKind.SwipeLeft;
+                                if (_invertSwipeNavigation.Checked) back = !back;
+                                GestureActionExecutor.ExecuteBrowserNavigation(back);
+                            }
+                        }
+                        else if (gesture.Kind is GestureKind.SwipeUp or GestureKind.SwipeDown)
+                        {
+                            if (_enableDesktopSwipeActions.Checked)
+                                GestureActionExecutor.Execute(gesture);
+                        }
+                        else
+                        {
+                            GestureActionExecutor.Execute(gesture);
+                        }
+                    }
                     catch (Exception ex) { _status.Text = $"手势操作失败：{ex.Message}"; }
                 }
             }));
