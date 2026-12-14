@@ -35,6 +35,9 @@ public sealed class MainForm : Form
     private readonly Label _diagnosticStatus = new();
     private readonly Label _mouseDriverStatus = new();
     private readonly Label _trackpadDriverStatus = new();
+    private readonly Label _keyboardDeviceName = new();
+    private readonly Label _keyboardModelInfo = new();
+    private readonly Label _keyboardConnectionInfo = new();
     private readonly Label _batteryStatus = new();
     private readonly Button _scanButton = new();
     private readonly CheckBox _enableGestureActions = new();
@@ -638,28 +641,22 @@ public sealed class MainForm : Form
         deviceStack.RowStyles.Add(new RowStyle(SizeType.Percent, 68));
         deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        var deviceName = new Label
-        {
-            Text = "妙控键盘 · English U.S. 布局",
-            TextAlign = ContentAlignment.MiddleCenter,
-            Dock = DockStyle.Fill,
-            Font = new Font(Font, FontStyle.Bold)
-        };
-        var deviceModel = new Label
-        {
-            Text = "型号提示 A1644 · 可充电 · Lightning 接口",
-            TextAlign = ContentAlignment.MiddleCenter,
-            Dock = DockStyle.Fill,
-            ForeColor = Color.DimGray
-        };
+        _keyboardDeviceName.Text = "未连接妙控键盘";
+        _keyboardDeviceName.TextAlign = ContentAlignment.MiddleCenter;
+        _keyboardDeviceName.Dock = DockStyle.Fill;
+        _keyboardDeviceName.Font = new Font(Font, FontStyle.Bold);
+        _keyboardModelInfo.Text = "连接设备后读取型号与布局信息";
+        _keyboardModelInfo.TextAlign = ContentAlignment.MiddleCenter;
+        _keyboardModelInfo.Dock = DockStyle.Fill;
+        _keyboardModelInfo.ForeColor = Color.DimGray;
+        var deviceName = _keyboardDeviceName;
+        var deviceModel = _keyboardModelInfo;
         var keyboardDrawing = new ProductIllustrationPanel("keyboard") { Dock = DockStyle.Fill, Margin = new Padding(12, 4, 12, 4) };
-        var connection = new Label
-        {
-            Text = "键盘集合受保护，不会被输入诊断器打开",
-            TextAlign = ContentAlignment.MiddleCenter,
-            Dock = DockStyle.Fill,
-            ForeColor = Color.DimGray
-        };
+        _keyboardConnectionInfo.Text = "键盘集合不会被输入诊断器打开";
+        _keyboardConnectionInfo.TextAlign = ContentAlignment.MiddleCenter;
+        _keyboardConnectionInfo.Dock = DockStyle.Fill;
+        _keyboardConnectionInfo.ForeColor = Color.DimGray;
+        var connection = _keyboardConnectionInfo;
         var keyboardBattery = CreateBatteryLabel();
         deviceStack.Controls.Add(deviceName, 0, 0);
         deviceStack.Controls.Add(deviceModel, 0, 1);
@@ -1030,6 +1027,24 @@ public sealed class MainForm : Form
 
     private void RefreshFeatureStatus()
     {
+        var keyboard = _deviceList.Items.Cast<ListViewItem>()
+            .Select(item => item.Tag)
+            .OfType<HidDeviceInfo>()
+            .FirstOrDefault(device => device.VendorId is 0x004C or 0x05AC &&
+                device.ProductId == 0x0267 && device.UsagePage == 0x01 && device.Usage == 0x06);
+        if (keyboard is null)
+        {
+            _keyboardDeviceName.Text = "未连接妙控键盘";
+            _keyboardModelInfo.Text = "连接妙控键盘后显示设备信息";
+            _keyboardConnectionInfo.Text = "键盘 HID 集合未出现";
+        }
+        else
+        {
+            _keyboardDeviceName.Text = "妙控键盘 · English U.S. 布局";
+            _keyboardModelInfo.Text = $"A1644（2015）· VID:PID {keyboard.VendorId:X4}:{keyboard.ProductId:X4} · 可充电 · Lightning 接口";
+            _keyboardConnectionInfo.Text = "已连接 · 键盘集合不会被输入诊断器打开";
+        }
+
         var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
         _mouseDriverStatus.Text = mouseDriver
             ? "已检测到 Apple 鼠标驱动。下方设置作用于所有鼠标；A1657 手势需真实触控帧验证。"
