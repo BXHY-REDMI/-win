@@ -244,7 +244,7 @@ static class Program
             throw new Exception("The filter's exact parent devnode was not associated with the selected HID collection.");
         if (MagicMouseFilterClient.IsFilterDevnodeAssociated(selected, @"BTHENUM\\OTHER"))
             throw new Exception("An unrelated filter devnode was associated with the selected HID collection.");
-        if (MagicMouseFilterClient.IsFilterDevnodeAssociated(selected with { ParentDeviceInstanceIds = Array.Empty<string>() }, @"BTHENUM\\A1657_PARENT"))
+        if (MagicMouseFilterClient.IsFilterDevnodeAssociated(selected with { DeviceInstanceId = @"HID\COLLECTION", ParentDeviceInstanceIds = Array.Empty<string>() }, @"BTHENUM\\A1657_PARENT"))
             throw new Exception("A filter devnode was associated without an ancestor chain.");
 
         var other = selected with { DevicePath = @"\\\\?\\hid#A1657-other" };
