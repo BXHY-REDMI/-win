@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 using MagicControl.Models;
 using MagicControl.Protocol;
 using MagicControl.Services;
@@ -18,16 +19,24 @@ public sealed class MainForm : Form
     private readonly MagicMouseModeService _mouseModeService = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private readonly ListView _deviceList = new();
+    private readonly ComboBox _deviceSelector = new();
+    private readonly Panel _pageHost = new();
+    private readonly ToolStripMenuItem _startDiagnosticsMenuItem = new("开始输入诊断");
+    private readonly ToolStripMenuItem _stopDiagnosticsMenuItem = new("停止输入诊断");
+    private readonly ToolStripMenuItem _refreshBatteryMenuItem = new("刷新设备电量");
+    private Control? _mousePage;
+    private Control? _keyboardPage;
+    private Control? _trackpadPage;
+    private readonly Label _selectedDeviceName = new();
+    private readonly Label _selectedModel = new();
+    private readonly Label _connectionState = new();
+    private readonly List<Label> _batteryLabels = new();
     private readonly Label _status = new();
     private readonly Label _diagnosticStatus = new();
     private readonly Label _mouseDriverStatus = new();
     private readonly Label _trackpadDriverStatus = new();
     private readonly Label _batteryStatus = new();
-    private readonly Label _deviceSummary = new();
-    private readonly Button _refreshBatteryButton = new();
     private readonly Button _scanButton = new();
-    private readonly Button _startDiagnosticsButton = new();
-    private readonly Button _stopDiagnosticsButton = new();
     private readonly CheckBox _enableGestureActions = new();
     private readonly NumericUpDown _verticalScrollLines = new();
     private readonly NumericUpDown _horizontalScrollLines = new();
@@ -35,7 +44,6 @@ public sealed class MainForm : Form
     private readonly CheckBox _swapMouseButtons = new();
     private readonly CheckBox _twoButtonClick = new();
     private readonly Button _applyMouseSettings = new();
-    private readonly Button _mouseDriverGuideButton = new();
     private readonly Button _enableA1657Multitouch = new();
     private readonly Button _trackpadDriverButton = new();
     private readonly Button _openTouchpadSettings = new();
@@ -64,245 +72,34 @@ public sealed class MainForm : Form
         _startHidden = startHidden;
         Text = "Magic Control 妙控设备管理器";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(900, 700);
-        ClientSize = new Size(1180, 940);
-        BackColor = Color.FromArgb(13, 17, 23);
-        ForeColor = Color.FromArgb(238, 240, 244);
+        MinimumSize = new Size(1050, 780);
+        ClientSize = new Size(1450, 1040);
+        BackColor = Color.FromArgb(246, 247, 248);
+        ForeColor = Color.FromArgb(38, 42, 47);
         Font = new Font("Microsoft YaHei UI", 9.5F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        DoubleBuffered = true;
 
-        var page = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoScroll = true,
-            BackColor = BackColor,
-            ColumnCount = 1,
-            Padding = new Padding(24, 20, 24, 24),
-            RowCount = 5
-        };
-        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 292));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 272));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
+        var menu = BuildMainMenu();
+        var quickBar = BuildQuickBar();
+        ConfigureDeviceList();
+        _deviceList.Visible = false;
 
-        var header = new Panel { Dock = DockStyle.Fill, BackColor = BackColor };
-        var title = new Label
-        {
-            Text = "Magic Control",
-            AutoSize = true,
-            Font = new Font("Microsoft YaHei UI", 21F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(247, 249, 252),
-            Location = new Point(2, 0)
-        };
-        var subtitle = new Label
-        {
-            Text = "妙控设备管理器   ·   为 Windows 管理 Apple 妙控鼠标、妙控板和键盘",
-            AutoSize = true,
-            ForeColor = Color.FromArgb(154, 166, 184),
-            Location = new Point(4, 42)
-        };
-        header.Controls.Add(title);
-        header.Controls.Add(subtitle);
+        _pageHost.Dock = DockStyle.Fill;
+        _pageHost.BackColor = BackColor;
+        _mousePage = BuildMousePage();
+        _keyboardPage = BuildKeyboardPage();
+        _trackpadPage = BuildTrackpadPage();
+        _pageHost.Controls.Add(_mousePage);
+        _pageHost.Controls.Add(_keyboardPage);
+        _pageHost.Controls.Add(_trackpadPage);
+        ShowDevicePage(DevicePage.Mouse);
 
-        _status.AutoSize = true;
-        _status.ForeColor = Color.FromArgb(176, 189, 208);
-        _status.Location = new Point(4, 76);
-        _status.Text = "就绪。连接 Apple 妙控设备后，点击“扫描设备”。";
-        header.Controls.Add(_status);
-
-        ConfigureButton(_scanButton, "扫描设备", new Point(0, 0), 124);
-        _scanButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _scanButton.Location = new Point(0, 8);
-        _scanButton.Click += async (_, _) => await ScanDevicesAsync();
-        header.Controls.Add(_scanButton);
-        ConfigureButton(_startDiagnosticsButton, "开始诊断", new Point(0, 0), 108);
-        _startDiagnosticsButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _startDiagnosticsButton.Location = new Point(0, 52);
-        _startDiagnosticsButton.Click += async (_, _) => await StartDiagnosticsAsync();
-        header.Controls.Add(_startDiagnosticsButton);
-        ConfigureButton(_stopDiagnosticsButton, "停止诊断", new Point(0, 0), 108);
-        _stopDiagnosticsButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _stopDiagnosticsButton.Location = new Point(0, 52);
-        _stopDiagnosticsButton.Enabled = false;
-        _stopDiagnosticsButton.BackColor = Color.FromArgb(75, 79, 88);
-        header.Controls.Add(_stopDiagnosticsButton);
-        _enableGestureActions.Text = "启用手势操作";
-        _enableGestureActions.AutoSize = true;
-        _enableGestureActions.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _enableGestureActions.Location = new Point(0, 61);
-        _enableGestureActions.Checked = _settings.EnableGestureActions;
-        _enableGestureActions.ForeColor = Color.FromArgb(210, 218, 230);
-        _enableGestureActions.CheckedChanged += (_, _) =>
-        {
-            _settings.EnableGestureActions = _enableGestureActions.Checked;
-            try { _settings.Save(); }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, $"保存手势设置失败：{ex.Message}", "设置保存失败",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        };
-        var gestureTip = new ToolTip();
-        gestureTip.SetToolTip(_enableGestureActions,
-            "开启后：单指滑动切换虚拟桌面或显示任务视图；双指移动滚动页面；捏合通过 Ctrl+滚轮缩放。需设备提供可识别的触控报告。");
-        header.Controls.Add(_enableGestureActions);
-        header.Resize += (_, _) =>
-        {
-            _scanButton.Left = header.ClientSize.Width - _scanButton.Width;
-            _stopDiagnosticsButton.Left = header.ClientSize.Width - _stopDiagnosticsButton.Width;
-            _startDiagnosticsButton.Left = _stopDiagnosticsButton.Left - _startDiagnosticsButton.Width - 8;
-            _enableGestureActions.Left = _startDiagnosticsButton.Left - _enableGestureActions.Width - 18;
-        };
-        
-        var deviceCard = CreateCard("已连接设备", "选择妙控鼠标或触控板集合后，可开始实时输入诊断。键盘集合为保护输入安全不会打开。", 292);
-        deviceCard.Dock = DockStyle.Fill;
-        _deviceSummary.Text = "扫描后显示设备型号、连接方式和 HID 能力";
-        _deviceSummary.AutoSize = true;
-        _deviceSummary.ForeColor = Color.FromArgb(158, 171, 190);
-        _deviceSummary.Location = new Point(20, 56);
-        deviceCard.Controls.Add(_deviceSummary);
-        _deviceList.Location = new Point(16, 82);
-        _deviceList.Size = new Size(1080, 190);
-        _deviceList.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        _deviceList.View = View.Details;
-        _deviceList.FullRowSelect = true;
-        _deviceList.GridLines = true;
-        _deviceList.MultiSelect = false;
-        _deviceList.BackColor = Color.FromArgb(17, 23, 32);
-        _deviceList.ForeColor = Color.FromArgb(229, 235, 244);
-        _deviceList.Columns.Add("设备型号", 250);
-        _deviceList.Columns.Add("HID 集合", 180);
-        _deviceList.Columns.Add("VID:PID", 100);
-        _deviceList.Columns.Add("HID 用途", 170);
-        _deviceList.Columns.Add("报告长度（输入/输出/特性）", 260);
-        _deviceList.SelectedIndexChanged += (_, _) => UpdateDiagnosticButtons();
-        deviceCard.Controls.Add(_deviceList);
-
-        var featuresRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = BackColor,
-            Margin = new Padding(0, 12, 0, 12)
-        };
-        featuresRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        featuresRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        var mouseGroup = CreateGroup("妙控鼠标", new Point(0, 0), new Size(1, 1));
-        mouseGroup.Dock = DockStyle.Fill;
-        mouseGroup.Margin = new Padding(0, 0, 8, 0);
-        _mouseDriverStatus.AutoSize = true;
-        _mouseDriverStatus.Location = new Point(16, 28);
-        _mouseDriverStatus.MaximumSize = new Size(480, 0);
-        mouseGroup.Controls.Add(_mouseDriverStatus);
-
-        AddLabel(mouseGroup, "垂直滚动行数", new Point(16, 66));
-        ConfigureNumeric(_verticalScrollLines, new Point(160, 62), 0, 100);
-        _verticalScrollLines.Value = Math.Clamp(_inputSettings.VerticalScrollLines, 0, 100);
-        mouseGroup.Controls.Add(_verticalScrollLines);
-        AddLabel(mouseGroup, "水平滚动字符", new Point(260, 66));
-        ConfigureNumeric(_horizontalScrollLines, new Point(390, 62), 0, 100);
-        _horizontalScrollLines.Value = Math.Clamp(_inputSettings.HorizontalScrollCharacters, 0, 100);
-        mouseGroup.Controls.Add(_horizontalScrollLines);
-
-        _twoButtonClick.Text = "启用 Apple 双指辅助点按（需 Boot Camp 驱动）";
-        _twoButtonClick.AutoSize = true;
-        _twoButtonClick.Location = new Point(16, 104);
-        _twoButtonClick.Checked = _inputSettings.IsAppleTwoButtonClickEnabled;
-        _twoButtonClick.Enabled = _inputSettings.IsAppleWirelessMouseDriverInstalled;
-        mouseGroup.Controls.Add(_twoButtonClick);
-        ConfigureButton(_applyMouseSettings, "应用鼠标设置", new Point(330, 100), 150);
-        mouseGroup.Controls.Add(_applyMouseSettings);
-        _applyMouseSettings.Click += (_, _) => ApplyMouseSettings();
-        AddLabel(mouseGroup, "指针速度", new Point(16, 140));
-        ConfigureNumeric(_pointerSpeed, new Point(160, 136), 1, 20);
-        _pointerSpeed.Value = Math.Clamp(_inputSettings.PointerSpeed, 1, 20);
-        mouseGroup.Controls.Add(_pointerSpeed);
-        _swapMouseButtons.Text = "交换左右键（影响所有鼠标）";
-        _swapMouseButtons.AutoSize = true;
-        _swapMouseButtons.Location = new Point(260, 140);
-        _swapMouseButtons.Checked = _inputSettings.AreMouseButtonsSwapped;
-        mouseGroup.Controls.Add(_swapMouseButtons);
-        ConfigureButton(_mouseDriverGuideButton, "打开 Windows 鼠标设置", new Point(16, 172), 190);
-        mouseGroup.Controls.Add(_mouseDriverGuideButton);
-        _mouseDriverGuideButton.Click += (_, _) => OpenExternal("ms-settings:mouse");
-        ConfigureButton(_enableA1657Multitouch, "尝试启用 A1657 多点触控", new Point(216, 172), 260);
-        _enableA1657Multitouch.BackColor = Color.FromArgb(78, 91, 115);
-        mouseGroup.Controls.Add(_enableA1657Multitouch);
-        _enableA1657Multitouch.Click += async (_, _) => await EnableA1657MultitouchAsync();
-        var modeTip = new ToolTip();
-        modeTip.SetToolTip(_enableA1657Multitouch,
-            "仅向唯一匹配的 A1657 蓝牙 HID 集合发送已记录的 F1 02 01 特性报告。不会安装驱动；Windows 接受命令也不代表触控数据已可用。");
-
-        var trackpadGroup = CreateGroup("妙控板", new Point(0, 0), new Size(1, 1));
-        trackpadGroup.Dock = DockStyle.Fill;
-        trackpadGroup.Margin = new Padding(8, 0, 0, 0);
-        _trackpadDriverStatus.AutoSize = true;
-        _trackpadDriverStatus.Location = new Point(16, 28);
-        _trackpadDriverStatus.MaximumSize = new Size(480, 0);
-        trackpadGroup.Controls.Add(_trackpadDriverStatus);
-        ConfigureButton(_openTouchpadSettings, "配置 Windows 触控板手势", new Point(16, 100), 220);
-        trackpadGroup.Controls.Add(_openTouchpadSettings);
-        _openTouchpadSettings.Click += (_, _) => WindowsInputSettingsService.OpenTouchpadSettings();
-        ConfigureButton(_trackpadDriverButton, "安装已签名触控板驱动", new Point(250, 100), 220);
-        trackpadGroup.Controls.Add(_trackpadDriverButton);
-        _trackpadDriverButton.Click += async (_, _) => await InstallTrackpadDriverAsync();
-        featuresRow.Controls.Add(mouseGroup, 0, 0);
-        featuresRow.Controls.Add(trackpadGroup, 1, 0);
-
-        var lowerRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = BackColor,
-            Margin = new Padding(0, 0, 0, 12)
-        };
-        lowerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        lowerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        var keyboardGroup = CreateGroup("妙控键盘", new Point(0, 0), new Size(1, 1));
-        keyboardGroup.Dock = DockStyle.Fill;
-        keyboardGroup.Margin = new Padding(0, 0, 8, 0);
-        AddLabel(keyboardGroup, "交换 Command / Option 与 Win / Alt 修饰键行为。", new Point(16, 36));
-        AddLabel(keyboardGroup, "Windows 全局设置，会影响本机所有键盘；需注销或重启。", new Point(16, 62));
-        ConfigureButton(_applyKeyboardLayout, "应用 Apple 键盘布局", new Point(16, 102), 220);
-        ConfigureButton(_restoreKeyboardLayout, "恢复更改前的布局", new Point(250, 102), 220);
-        keyboardGroup.Controls.Add(_applyKeyboardLayout);
-        keyboardGroup.Controls.Add(_restoreKeyboardLayout);
-        _applyKeyboardLayout.Click += async (_, _) => await ApplyKeyboardLayoutAsync();
-        _restoreKeyboardLayout.Click += async (_, _) => await RestoreKeyboardLayoutAsync();
-
-        var batteryGroup = CreateGroup("电池状态", new Point(0, 0), new Size(1, 1));
-        batteryGroup.Dock = DockStyle.Fill;
-        batteryGroup.Margin = new Padding(8, 0, 0, 0);
-        _batteryStatus.AutoSize = true;
-        _batteryStatus.MaximumSize = new Size(480, 0);
-        _batteryStatus.Location = new Point(16, 40);
-        _batteryStatus.Text = "正在读取 Windows 提供的电池信息…";
-        batteryGroup.Controls.Add(_batteryStatus);
-        ConfigureButton(_refreshBatteryButton, "刷新电量", new Point(16, 105), 128);
-        batteryGroup.Controls.Add(_refreshBatteryButton);
-        _refreshBatteryButton.Click += async (_, _) => await RefreshBatteryStatusAsync();
-        lowerRow.Controls.Add(keyboardGroup, 0, 0);
-        lowerRow.Controls.Add(batteryGroup, 1, 0);
-
-        _diagnosticStatus.AutoSize = true;
-        _diagnosticStatus.ForeColor = Color.FromArgb(170, 190, 210);
-        _diagnosticStatus.Location = new Point(18, 48);
-        _diagnosticStatus.Text = "诊断未启动。选择鼠标或触控板集合后即可开始。";
-        var diagnosticsCard = CreateCard("实时诊断", "触控帧、识别手势和断连恢复状态", 92);
-        diagnosticsCard.Dock = DockStyle.Fill;
-        diagnosticsCard.Controls.Add(_diagnosticStatus);
-
-        page.Controls.Add(header, 0, 0);
-        page.Controls.Add(deviceCard, 0, 1);
-        page.Controls.Add(featuresRow, 0, 2);
-        page.Controls.Add(lowerRow, 0, 3);
-        page.Controls.Add(diagnosticsCard, 0, 4);
-        Controls.Add(page);
+        var footer = BuildFooter();
+        Controls.Add(_pageHost);
+        Controls.Add(footer);
+        Controls.Add(quickBar);
+        Controls.Add(menu);
+        Controls.Add(_deviceList);
 
         InitializeTrayIcon();
         RefreshFeatureStatus();
@@ -315,7 +112,7 @@ public sealed class MainForm : Form
             _deviceRefreshTimer.Stop();
             if (!_shutdownStarted && !_scanRunning)
             {
-                _status.Text = "检测到设备连接变化，正在刷新列表…";
+                _status.Text = "设备连接发生变化，正在重新扫描…";
                 await ScanDevicesAsync(deviceChange: true);
             }
             else if (!_shutdownStarted && _scanRunning)
@@ -333,6 +130,712 @@ public sealed class MainForm : Form
             await ScanDevicesAsync();
             await RefreshBatteryStatusAsync();
         };
+    }
+
+    private enum DevicePage { Mouse, Keyboard, Trackpad }
+
+    private ToolStrip BuildMainMenu()
+    {
+        var menu = new MenuStrip { Dock = DockStyle.Top, BackColor = SystemColors.Control };
+        var exit = new ToolStripMenuItem("退出");
+        exit.Click += async (_, _) => await ExitApplicationAsync();
+        menu.Items.Add(exit);
+
+        var view = new ToolStripMenuItem("查看");
+        view.DropDownItems.Add("重新扫描设备", null, async (_, _) => await ScanDevicesAsync());
+        view.DropDownItems.Add("输入诊断说明", null, (_, _) => OpenDeviceDiagnostics());
+        _startDiagnosticsMenuItem.Click += async (_, _) =>
+        {
+            SelectFirstDiagnosticDevice();
+            await StartDiagnosticsAsync();
+        };
+        _stopDiagnosticsMenuItem.Click += async (_, _) => await StopDiagnosticsAsync();
+        _stopDiagnosticsMenuItem.Enabled = false;
+        view.DropDownItems.Add(_startDiagnosticsMenuItem);
+        view.DropDownItems.Add(_stopDiagnosticsMenuItem);
+        view.DropDownItems.Add(_refreshBatteryMenuItem);
+        _refreshBatteryMenuItem.Click += async (_, _) => await RefreshBatteryStatusAsync();
+        menu.Items.Add(view);
+
+        var drivers = new ToolStripMenuItem("驱动程序");
+        drivers.DropDownItems.Add("查看驱动状态", null, (_, _) => ShowDriverSummary());
+        drivers.DropDownItems.Add("安装妙控板兼容驱动", null, async (_, _) => await InstallTrackpadDriverAsync());
+        menu.Items.Add(drivers);
+
+        var settings = new ToolStripMenuItem("设置");
+        settings.DropDownItems.Add("鼠标", null, (_, _) => OpenExternal("ms-settings:mouse"));
+        settings.DropDownItems.Add("键盘", null, (_, _) => OpenExternal("ms-settings:easeofaccess-keyboard"));
+        settings.DropDownItems.Add("触控板", null, (_, _) => WindowsInputSettingsService.OpenTouchpadSettings());
+        menu.Items.Add(settings);
+
+        AddPageMenu(menu, "鼠标", DevicePage.Mouse);
+        AddPageMenu(menu, "键盘", DevicePage.Keyboard);
+        AddPageMenu(menu, "触控板", DevicePage.Trackpad);
+
+        var license = new ToolStripMenuItem("许可");
+        license.Click += (_, _) => MessageBox.Show(this,
+            "Magic Control 是独立开发的设备管理工具，不包含 Magic Utilities 许可证、代码或驱动。",
+            "许可信息", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        menu.Items.Add(license);
+        var windows = new ToolStripMenuItem("Windows");
+        windows.DropDownItems.Add("系统设置", null, (_, _) => OpenExternal("ms-settings:"));
+        menu.Items.Add(windows);
+        var help = new ToolStripMenuItem("帮助");
+        help.Click += (_, _) => ShowHelp();
+        menu.Items.Add(help);
+        return menu;
+    }
+
+    private void AddPageMenu(MenuStrip menu, string text, DevicePage page)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) => ShowDevicePage(page);
+        menu.Items.Add(item);
+    }
+
+    private Control BuildQuickBar()
+    {
+        var bar = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 42,
+            BackColor = Color.FromArgb(239, 241, 243),
+            Padding = new Padding(10, 5, 10, 5)
+        };
+        _status.Text = "正在查找已连接的 Apple 妙控设备…";
+        _status.AutoSize = true;
+        _status.Location = new Point(8, 11);
+        _status.ForeColor = Color.FromArgb(67, 73, 80);
+        bar.Controls.Add(_status);
+
+        _deviceSelector.DropDownStyle = ComboBoxStyle.DropDownList;
+        _deviceSelector.FormattingEnabled = true;
+        _deviceSelector.Size = new Size(390, 28);
+        _deviceSelector.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _deviceSelector.Format += (_, e) =>
+        {
+            if (e.ListItem is HidDeviceInfo item)
+                e.Value = $"{item.DisplayName}  ·  {item.DeviceType}";
+        };
+        _deviceSelector.SelectedIndexChanged += (_, _) => SelectDeviceFromPicker();
+        bar.Controls.Add(_deviceSelector);
+        ConfigureButton(_scanButton, "扫描设备", Point.Empty, 100);
+        _scanButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _scanButton.Click += async (_, _) => await ScanDevicesAsync();
+        bar.Controls.Add(_scanButton);
+        bar.Resize += (_, _) =>
+        {
+            _scanButton.Left = bar.ClientSize.Width - _scanButton.Width - 4;
+            _deviceSelector.Left = _scanButton.Left - _deviceSelector.Width - 10;
+        };
+        return bar;
+    }
+
+    private Control BuildFooter()
+    {
+        var footer = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 54,
+            BackColor = Color.FromArgb(239, 241, 243),
+            Padding = new Padding(12, 8, 12, 8)
+        };
+        var help = new Button { Text = "？ 帮助", Location = new Point(8, 5), Size = new Size(82, 34), UseVisualStyleBackColor = true };
+        help.Click += (_, _) => ShowHelp();
+        footer.Controls.Add(help);
+        var feedback = new Button { Text = "✉ 反馈", Location = new Point(98, 5), Size = new Size(100, 34), UseVisualStyleBackColor = true };
+        feedback.Click += (_, _) => MessageBox.Show(this,
+            "反馈入口尚未接入。请通过项目 GitHub Issues 提交问题。",
+            "发送反馈", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        footer.Controls.Add(feedback);
+        var keyboard = new Button { Text = "⌨ 键盘设置", Location = new Point(206, 5), Size = new Size(128, 34), UseVisualStyleBackColor = true };
+        keyboard.Click += (_, _) => ShowDevicePage(DevicePage.Keyboard);
+        footer.Controls.Add(keyboard);
+        _diagnosticStatus.Text = "诊断未启动。原始报告只在内存中处理，不写入文件。";
+        _diagnosticStatus.AutoSize = false;
+        _diagnosticStatus.Location = new Point(350, 9);
+        _diagnosticStatus.Size = new Size(680, 30);
+        _diagnosticStatus.ForeColor = Color.FromArgb(82, 88, 96);
+        footer.Controls.Add(_diagnosticStatus);
+        var hide = new Button
+        {
+            Text = "隐藏到托盘  ▾",
+            Size = new Size(136, 34),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            UseVisualStyleBackColor = true
+        };
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("立即隐藏", null, (_, _) => HideToTray());
+        menu.Items.Add(_minimizeMenuItem);
+        hide.Click += (_, _) => menu.Show(hide, new Point(0, hide.Height));
+        footer.Controls.Add(hide);
+        footer.Resize += (_, _) => hide.Left = footer.ClientSize.Width - hide.Width - 4;
+        return footer;
+    }
+
+    private void ConfigureDeviceList()
+    {
+        _deviceList.View = View.Details;
+        _deviceList.FullRowSelect = true;
+        _deviceList.MultiSelect = false;
+        _deviceList.Columns.Add("设备型号", 260);
+        _deviceList.Columns.Add("HID 集合", 170);
+        _deviceList.Columns.Add("VID:PID", 90);
+        _deviceList.Columns.Add("HID 用途", 180);
+        _deviceList.Columns.Add("报告长度", 120);
+        _deviceList.SelectedIndexChanged += (_, _) => UpdateDiagnosticButtons();
+    }
+
+    private void SelectDeviceFromPicker()
+    {
+        if (_deviceSelector.SelectedItem is not HidDeviceInfo selected)
+            return;
+        var item = _deviceList.Items.Cast<ListViewItem>()
+            .FirstOrDefault(candidate => ReferenceEquals(candidate.Tag, selected));
+        if (item is null)
+            return;
+        _deviceList.SelectedItems.Clear();
+        item.Selected = true;
+        item.Focused = true;
+        _selectedDeviceName.Text = selected.DisplayName;
+        _selectedModel.Text = $"VID:PID {selected.VendorId:X4}:{selected.ProductId:X4}  ·  {selected.DeviceType}";
+        _connectionState.Text = "设备已连接";
+        if (selected.DeviceType.Contains("键盘", StringComparison.Ordinal))
+            ShowDevicePage(DevicePage.Keyboard);
+        else if (selected.DeviceType.Contains("触控板", StringComparison.Ordinal))
+            ShowDevicePage(DevicePage.Trackpad);
+        else
+            ShowDevicePage(DevicePage.Mouse);
+        UpdateDiagnosticButtons();
+    }
+
+    private void RefreshDevicePicker()
+    {
+        var devices = _deviceList.Items.Cast<ListViewItem>()
+            .Select(item => item.Tag).OfType<HidDeviceInfo>().ToArray();
+        _deviceSelector.BeginUpdate();
+        _deviceSelector.Items.Clear();
+        foreach (var device in devices)
+            _deviceSelector.Items.Add(device);
+        _deviceSelector.EndUpdate();
+        if (devices.Length > 0)
+            _deviceSelector.SelectedItem = devices.FirstOrDefault(d => d.SupportsInputDiagnostics) ?? devices[0];
+        else
+        {
+            _selectedDeviceName.Text = "未连接妙控设备";
+            _selectedModel.Text = "连接设备后显示型号和 HID 状态";
+            _connectionState.Text = "未检测到设备";
+        }
+    }
+
+    private void SelectFirstDiagnosticDevice()
+    {
+        if (_deviceList.SelectedItems.Count > 0 &&
+            _deviceList.SelectedItems[0].Tag is HidDeviceInfo current &&
+            current.SupportsInputDiagnostics)
+            return;
+        var item = _deviceList.Items.Cast<ListViewItem>()
+            .FirstOrDefault(candidate => candidate.Tag is HidDeviceInfo device && device.SupportsInputDiagnostics);
+        if (item is null)
+            return;
+        item.Selected = true;
+        item.Focused = true;
+        _deviceSelector.SelectedItem = item.Tag;
+    }
+
+    private void ShowDevicePage(DevicePage page)
+    {
+        Text = page switch
+        {
+            DevicePage.Keyboard => "Magic Control 妙控键盘",
+            DevicePage.Trackpad => "Magic Control 妙控板",
+            _ => "Magic Control 妙控鼠标"
+        };
+        var target = page switch
+        {
+            DevicePage.Mouse => _mousePage,
+            DevicePage.Keyboard => _keyboardPage,
+            _ => _trackpadPage
+        };
+        target?.BringToFront();
+    }
+
+    private Control BuildMousePage()
+    {
+        var grid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(12, 10, 12, 10),
+            BackColor = BackColor,
+            ColumnCount = 3,
+            RowCount = 1
+        };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 39));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(0, 0, 12, 0) };
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 72));
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 28));
+        var device = CreateGroup("设备信息", Point.Empty, Size.Empty);
+        var deviceStack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(12) };
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        _selectedDeviceName.Text = "未连接妙控设备";
+        _selectedDeviceName.TextAlign = ContentAlignment.MiddleCenter;
+        _selectedDeviceName.Dock = DockStyle.Fill;
+        _selectedDeviceName.Font = new Font(Font, FontStyle.Bold);
+        _selectedModel.Text = "连接设备后显示型号与连接状态";
+        _selectedModel.TextAlign = ContentAlignment.MiddleCenter;
+        _selectedModel.Dock = DockStyle.Fill;
+        _selectedModel.ForeColor = Color.DimGray;
+        var drawing = new ProductIllustrationPanel("mouse") { Dock = DockStyle.Fill, Margin = new Padding(28, 4, 28, 4) };
+        _connectionState.Text = "未检测到设备";
+        _connectionState.TextAlign = ContentAlignment.MiddleCenter;
+        _connectionState.Dock = DockStyle.Fill;
+        _connectionState.ForeColor = Color.DimGray;
+        _batteryStatus.Text = "正在读取 Windows 提供的电池信息…";
+        _batteryStatus.Dock = DockStyle.Fill;
+        _batteryStatus.TextAlign = ContentAlignment.MiddleCenter;
+        _batteryStatus.ForeColor = Color.FromArgb(76, 82, 89);
+        deviceStack.Controls.Add(_selectedDeviceName, 0, 0);
+        deviceStack.Controls.Add(_selectedModel, 0, 1);
+        deviceStack.Controls.Add(drawing, 0, 2);
+        deviceStack.Controls.Add(_connectionState, 0, 3);
+        deviceStack.Controls.Add(_batteryStatus, 0, 4);
+        device.Controls.Add(deviceStack);
+
+        var about = CreateGroup("Magic Control 状态", Point.Empty, Size.Empty);
+        var aboutLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 2 };
+        aboutLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        aboutLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        aboutLayout.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(2),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = "开发版 0.1.0\r\n当前版本不包含 Magic Utilities 许可。\r\n指针、滚轮和左右键设置作用于本机所有鼠标；设备级触控仍需 A1657 专用驱动。",
+            ForeColor = Color.FromArgb(76, 82, 89)
+        }, 0, 0);
+        _mouseDriverStatus.Dock = DockStyle.Fill;
+        _mouseDriverStatus.TextAlign = ContentAlignment.MiddleLeft;
+        _mouseDriverStatus.ForeColor = Color.FromArgb(76, 82, 89);
+        aboutLayout.Controls.Add(_mouseDriverStatus, 0, 1);
+        about.Controls.Add(aboutLayout);
+        left.Controls.Add(device, 0, 0);
+        left.Controls.Add(about, 0, 1);
+
+        var center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0, 0, 12, 0) };
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 59));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 16));
+        var scrollGroup = CreateGroup("滚动", Point.Empty, Size.Empty);
+        var scroll = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 8 };
+        scroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
+        scroll.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
+        for (var i = 0; i < 8; i++)
+            scroll.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 8));
+        var scrollEnabled = new CheckBox { Text = "启用滚动", AutoSize = true, Checked = _inputSettings.VerticalScrollLines > 0 };
+        scroll.Controls.Add(scrollEnabled, 0, 0);
+        scroll.SetColumnSpan(scrollEnabled, 2);
+        AddSettingsLabel(scroll, "垂直滚动行数", 1);
+        ConfigureNumeric(_verticalScrollLines, Point.Empty, 0, 100);
+        _verticalScrollLines.Value = Math.Clamp(_inputSettings.VerticalScrollLines, 0, 100);
+        scroll.Controls.Add(_verticalScrollLines, 1, 1);
+        AddSettingsLabel(scroll, "水平滚动字符", 2);
+        ConfigureNumeric(_horizontalScrollLines, Point.Empty, 0, 100);
+        _horizontalScrollLines.Value = Math.Clamp(_inputSettings.HorizontalScrollCharacters, 0, 100);
+        scroll.Controls.Add(_horizontalScrollLines, 1, 2);
+        AddSettingsLabel(scroll, "全局滚轮速度", 3);
+        var wheelSpeed = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 10, Value = Math.Clamp(_inputSettings.VerticalScrollLines, 0, 100), Dock = DockStyle.Fill };
+        wheelSpeed.ValueChanged += (_, _) => _verticalScrollLines.Value = wheelSpeed.Value;
+        _verticalScrollLines.ValueChanged += (_, _) =>
+        {
+            var synchronizedValue = Math.Clamp((int)_verticalScrollLines.Value, wheelSpeed.Minimum, wheelSpeed.Maximum);
+            if (wheelSpeed.Value != synchronizedValue)
+                wheelSpeed.Value = synchronizedValue;
+        };
+        scroll.Controls.Add(wheelSpeed, 1, 3);
+        AddSettingsLabel(scroll, "指针速度", 4);
+        ConfigureNumeric(_pointerSpeed, Point.Empty, 1, 20);
+        _pointerSpeed.Value = Math.Clamp(_inputSettings.PointerSpeed, 1, 20);
+        var pointerSpeed = new TrackBar { Minimum = 1, Maximum = 20, TickFrequency = 2, Value = (int)_pointerSpeed.Value, Dock = DockStyle.Fill };
+        pointerSpeed.ValueChanged += (_, _) => _pointerSpeed.Value = pointerSpeed.Value;
+        scroll.Controls.Add(pointerSpeed, 1, 4);
+        _swapMouseButtons.Text = "交换主键和次键（全部鼠标）";
+        _swapMouseButtons.AutoSize = true;
+        _swapMouseButtons.Checked = _inputSettings.AreMouseButtonsSwapped;
+        scroll.Controls.Add(_swapMouseButtons, 0, 5);
+        scroll.SetColumnSpan(_swapMouseButtons, 2);
+        _twoButtonClick.Text = "Apple 双指辅助点按";
+        _twoButtonClick.AutoSize = true;
+        _twoButtonClick.Checked = _inputSettings.IsAppleTwoButtonClickEnabled;
+        _twoButtonClick.Enabled = _inputSettings.IsAppleWirelessMouseDriverInstalled;
+        scroll.Controls.Add(_twoButtonClick, 0, 6);
+        scroll.SetColumnSpan(_twoButtonClick, 2);
+        ConfigureButton(_applyMouseSettings, "应用 Windows 设置", Point.Empty, 188);
+        _applyMouseSettings.Anchor = AnchorStyles.Left;
+        scroll.Controls.Add(_applyMouseSettings, 0, 7);
+        scroll.SetColumnSpan(_applyMouseSettings, 2);
+        scrollEnabled.CheckedChanged += (_, _) =>
+        {
+            if (!scrollEnabled.Checked)
+                _verticalScrollLines.Value = 0;
+            else if (_verticalScrollLines.Value == 0)
+                _verticalScrollLines.Value = 3;
+        };
+        scrollGroup.Controls.Add(scroll);
+        _applyMouseSettings.Click += (_, _) => ApplyMouseSettings();
+
+        var clickGroup = CreateGroup("点击与轻点", Point.Empty, Size.Empty);
+        var clickFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        clickFlow.Controls.Add(CreateUnavailableOption("中键点击", "需要 A1657 触点识别和设备过滤驱动。"));
+        clickFlow.Controls.Add(CreateUnavailableOption("单指轻点", "设备级轻点尚未实现。"));
+        clickFlow.Controls.Add(CreateUnavailableOption("双指轻点", "设备级轻点尚未实现。"));
+        clickGroup.Controls.Add(clickFlow);
+
+        var modeGroup = CreateGroup("触控功能", Point.Empty, Size.Empty);
+        var modeFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        ConfigureButton(_enableA1657Multitouch, "尝试启用 A1657 多点触控", Point.Empty, 230);
+        _enableA1657Multitouch.Click += async (_, _) => await EnableA1657MultitouchAsync();
+        modeFlow.Controls.Add(_enableA1657Multitouch);
+        modeFlow.Controls.Add(CreateUnavailableOption("流畅像素级滚动", "需要 A1657 专用 HID 过滤驱动。"));
+        modeGroup.Controls.Add(modeFlow);
+        center.Controls.Add(scrollGroup, 0, 0);
+        center.Controls.Add(clickGroup, 0, 1);
+        center.Controls.Add(modeGroup, 0, 2);
+
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 28));
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 47));
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
+        right.Controls.Add(CreateGestureGroup("单指手势", new[]
+        {
+            "快速左右滑动：后退 / 前进",
+            "交换滑动方向",
+            "手势灵敏度"
+        }), 0, 0);
+        var twoFinger = CreateGroup("双指手势", Point.Empty, Size.Empty);
+        var twoFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        _enableGestureActions.Text = "启用已识别手势的系统操作";
+        _enableGestureActions.AutoSize = true;
+        _enableGestureActions.Checked = _settings.EnableGestureActions;
+        _enableGestureActions.CheckedChanged += (_, _) =>
+        {
+            _settings.EnableGestureActions = _enableGestureActions.Checked;
+            try { _settings.Save(); }
+            catch (Exception ex) { MessageBox.Show(this, $"保存手势设置失败：{ex.Message}", "设置保存失败", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        };
+        twoFlow.Controls.Add(_enableGestureActions);
+        twoFlow.Controls.Add(CreateUnavailableOption("快速滑动切换桌面 / 任务视图", "需要真实 A1657 手势报告。"));
+        twoFlow.Controls.Add(CreateUnavailableOption("滑动与键盘动画", "当前版本未实现动画层。"));
+        twoFinger.Controls.Add(twoFlow);
+        right.Controls.Add(twoFinger, 0, 1);
+        var options = CreateGroup("鼠标选项", Point.Empty, Size.Empty);
+        var optionFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        optionFlow.Controls.Add(CreateUnavailableOption("静默点击 / 拖动模式", "尚无设备级输入处理。"));
+        optionFlow.Controls.Add(CreateUnavailableOption("按设备调整灵敏度", "当前仅支持 Windows 全局指针设置。"));
+        options.Controls.Add(optionFlow);
+        right.Controls.Add(options, 0, 2);
+
+        grid.Controls.Add(left, 0, 0);
+        grid.Controls.Add(center, 1, 0);
+        grid.Controls.Add(right, 2, 0);
+        return grid;
+    }
+
+    private static void AddSettingsLabel(TableLayoutPanel panel, string text, int row)
+    {
+        panel.Controls.Add(new Label
+        {
+            Text = text,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            ForeColor = Color.FromArgb(49, 54, 59)
+        }, 0, row);
+    }
+
+    private Control BuildKeyboardPage()
+    {
+        var grid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(14, 10, 14, 10),
+            BackColor = BackColor,
+            ColumnCount = 2,
+            RowCount = 1
+        };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 49));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 51));
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(0, 0, 14, 0) };
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 70));
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
+
+        var device = CreateGroup("设备信息", Point.Empty, Size.Empty);
+        var deviceStack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(12) };
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Percent, 68));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        deviceStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        var deviceName = new Label
+        {
+            Text = "妙控键盘 · English U.S. 布局",
+            TextAlign = ContentAlignment.MiddleCenter,
+            Dock = DockStyle.Fill,
+            Font = new Font(Font, FontStyle.Bold)
+        };
+        var deviceModel = new Label
+        {
+            Text = "型号提示 A1644 · 可充电 · Lightning 接口",
+            TextAlign = ContentAlignment.MiddleCenter,
+            Dock = DockStyle.Fill,
+            ForeColor = Color.DimGray
+        };
+        var keyboardDrawing = new ProductIllustrationPanel("keyboard") { Dock = DockStyle.Fill, Margin = new Padding(12, 4, 12, 4) };
+        var connection = new Label
+        {
+            Text = "键盘集合受保护，不会被输入诊断器打开",
+            TextAlign = ContentAlignment.MiddleCenter,
+            Dock = DockStyle.Fill,
+            ForeColor = Color.DimGray
+        };
+        var keyboardBattery = CreateBatteryLabel();
+        deviceStack.Controls.Add(deviceName, 0, 0);
+        deviceStack.Controls.Add(deviceModel, 0, 1);
+        deviceStack.Controls.Add(keyboardDrawing, 0, 2);
+        deviceStack.Controls.Add(connection, 0, 3);
+        deviceStack.Controls.Add(keyboardBattery, 0, 4);
+        device.Controls.Add(deviceStack);
+
+        var about = CreateGroup("软件与驱动", Point.Empty, Size.Empty);
+        about.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(18),
+            Text = "A1644 专用 Fn / 媒体键映射尚未实现。\r\n当前可用的修饰键布局由 Windows 全局扫描码映射提供，会影响本机所有键盘。",
+            ForeColor = Color.FromArgb(76, 82, 89),
+            TextAlign = ContentAlignment.MiddleLeft
+        });
+        left.Controls.Add(device, 0, 0);
+        left.Controls.Add(about, 0, 1);
+
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 22));
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
+
+        var functionKeys = CreateGroup("F 键映射", Point.Empty, Size.Empty);
+        var functionLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 2, RowCount = 2 };
+        functionLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        functionLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        functionLayout.Controls.Add(new Label { Text = "按下 F1 至 F12 键时：", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+        functionLayout.Controls.Add(new Label { Text = "A1644 专用驱动未实现", AutoSize = true, Anchor = AnchorStyles.Right, ForeColor = Color.Gray }, 1, 0);
+        var fnMode = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Enabled = false };
+        fnMode.Items.AddRange(new object[] { "使用标准 F 键", "使用 Apple 特殊功能键" });
+        fnMode.SelectedIndex = 0;
+        functionLayout.Controls.Add(fnMode, 0, 1);
+        functionLayout.SetColumnSpan(fnMode, 2);
+        functionKeys.Controls.Add(functionLayout);
+
+        var otherKeys = CreateGroup("其他键位映射", Point.Empty, Size.Empty);
+        var otherLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 3, RowCount = 3 };
+        otherLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        otherLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        otherLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
+        otherLayout.Controls.Add(new Label { Text = "⏏  映射为", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+        var ejectMap = new ComboBox { Dock = DockStyle.Fill, Enabled = false };
+        ejectMap.Items.AddRange(new object[] { "删除", "Insert", "Home", "End" });
+        ejectMap.SelectedIndex = 0;
+        otherLayout.Controls.Add(ejectMap, 1, 0);
+        otherLayout.Controls.Add(new Label { Text = "尚未实现", AutoSize = true, Anchor = AnchorStyles.Right, ForeColor = Color.Gray }, 2, 0);
+        var swap = new CheckBox { Text = "交换已交换的键位", AutoSize = true, Enabled = false };
+        otherLayout.Controls.Add(swap, 0, 1);
+        otherLayout.SetColumnSpan(swap, 3);
+        var emoji = new CheckBox { Text = "按下 Fn 键输入表情符号", AutoSize = true, Enabled = false };
+        otherLayout.Controls.Add(emoji, 0, 2);
+        otherLayout.SetColumnSpan(emoji, 3);
+        otherKeys.Controls.Add(otherLayout);
+
+        var modifiers = CreateGroup("修饰键映射", Point.Empty, Size.Empty);
+        var modifierLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 5 };
+        modifierLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        modifierLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        modifierLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        modifierLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        modifierLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        modifierLayout.Controls.Add(CreateModifierRow("Caps Lock", "（暂不支持）"), 0, 0);
+        modifierLayout.Controls.Add(CreateModifierRow("Shift", "（暂不支持）"), 0, 1);
+        var modifierStrip = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            AutoScroll = true
+        };
+        foreach (var key in new[] { "fn", "Ctrl", "Alt", "Win", "空格键", "Win", "Alt" })
+        {
+            var combo = new ComboBox { Text = key, Enabled = false, Width = key == "空格键" ? 110 : 68, DropDownStyle = ComboBoxStyle.DropDownList };
+            combo.Items.Add(key);
+            combo.SelectedIndex = 0;
+            modifierStrip.Controls.Add(combo);
+        }
+        modifierLayout.Controls.Add(modifierStrip, 0, 2);
+        modifierLayout.Controls.Add(new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "可切换 Windows 与 Alt 修饰键布局。\r\n该设置影响本机所有键盘，需要注销或重启后生效。",
+            ForeColor = Color.FromArgb(76, 82, 89),
+            TextAlign = ContentAlignment.MiddleLeft
+        }, 0, 3);
+        var keyboardButtons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+        ConfigureButton(_applyKeyboardLayout, "应用 Apple 键盘布局", Point.Empty, 190);
+        ConfigureButton(_restoreKeyboardLayout, "恢复之前的布局", Point.Empty, 170);
+        _applyKeyboardLayout.Click += async (_, _) => await ApplyKeyboardLayoutAsync();
+        _restoreKeyboardLayout.Click += async (_, _) => await RestoreKeyboardLayoutAsync();
+        keyboardButtons.Controls.Add(_applyKeyboardLayout);
+        keyboardButtons.Controls.Add(_restoreKeyboardLayout);
+        modifierLayout.Controls.Add(keyboardButtons, 0, 4);
+        modifiers.Controls.Add(modifierLayout);
+
+        right.Controls.Add(functionKeys, 0, 0);
+        right.Controls.Add(otherKeys, 0, 1);
+        right.Controls.Add(modifiers, 0, 2);
+        grid.Controls.Add(left, 0, 0);
+        grid.Controls.Add(right, 1, 0);
+        return grid;
+    }
+
+    private static Control CreateModifierRow(string key, string value)
+    {
+        var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
+        row.Controls.Add(new Label { Text = key, AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+        row.Controls.Add(new ComboBox { Text = value, Enabled = false, Dock = DockStyle.Left, Width = 180 }, 1, 0);
+        return row;
+    }
+
+    private Control BuildTrackpadPage()
+    {
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 2, RowCount = 1, BackColor = BackColor };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
+        var device = CreateGroup("设备信息", Point.Empty, Size.Empty);
+        var drawing = new ProductIllustrationPanel("trackpad") { Dock = DockStyle.Fill, Padding = new Padding(80, 100, 80, 100) };
+        device.Controls.Add(drawing);
+
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12, 0, 0, 0) };
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 28));
+        right.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
+        var driverStatus = CreateGroup("触控板驱动", Point.Empty, Size.Empty);
+        _trackpadDriverStatus.AutoSize = true;
+        _trackpadDriverStatus.MaximumSize = new Size(650, 0);
+        _trackpadDriverStatus.Location = new Point(18, 42);
+        driverStatus.Controls.Add(_trackpadDriverStatus);
+
+        var gesture = CreateGroup("手势与设置", Point.Empty, Size.Empty);
+        var gestureFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(18) };
+        ConfigureButton(_openTouchpadSettings, "打开 Windows 触控板设置", Point.Empty, 240);
+        _openTouchpadSettings.Click += (_, _) => WindowsInputSettingsService.OpenTouchpadSettings();
+        gestureFlow.Controls.Add(_openTouchpadSettings);
+        gestureFlow.Controls.Add(CreateUnavailableOption("三指拖动、轻点与滚动", "由 Windows 精确式触控板驱动提供。"));
+        gesture.Controls.Add(gestureFlow);
+
+        var safeInstall = CreateGroup("安全安装", Point.Empty, Size.Empty);
+        var installFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(18) };
+        ConfigureButton(_trackpadDriverButton, "下载并安装已签名驱动", Point.Empty, 240);
+        _trackpadDriverButton.Click += async (_, _) => await InstallTrackpadDriverAsync();
+        installFlow.Controls.Add(_trackpadDriverButton);
+        safeInstall.Controls.Add(installFlow);
+
+        right.Controls.Add(driverStatus, 0, 0);
+        right.Controls.Add(gesture, 0, 1);
+        right.Controls.Add(safeInstall, 0, 2);
+        grid.Controls.Add(device, 0, 0);
+        grid.Controls.Add(right, 1, 0);
+        return grid;
+    }
+
+    private Label CreateBatteryLabel()
+    {
+        var label = new Label
+        {
+            Text = "正在读取设备电量…",
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = Color.FromArgb(76, 82, 89)
+        };
+        _batteryLabels.Add(label);
+        return label;
+    }
+
+    private static Control CreateUnavailableOption(string text, string reason)
+    {
+        var row = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 4, 0, 4)
+        };
+        var option = new CheckBox { Text = text, AutoSize = true, Enabled = false };
+        new ToolTip().SetToolTip(option, reason);
+        row.Controls.Add(option);
+        return row;
+    }
+
+    private static Control CreateGestureGroup(string title, string[] items)
+    {
+        var group = CreateGroup(title, Point.Empty, Size.Empty);
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        foreach (var item in items)
+            flow.Controls.Add(CreateUnavailableOption(item, "需要 A1657 专用触控驱动和设备级手势设置，目前未实现。"));
+        flow.Controls.Add(new Label { Text = "手势灵敏度（需专用驱动）", AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(4, 8, 0, 0) });
+        group.Controls.Add(flow);
+        return group;
+    }
+
+    private void ShowDriverSummary()
+    {
+        var mouse = _inputSettings.IsAppleWirelessMouseDriverInstalled ? "已检测到 Apple 鼠标驱动" : "未检测到 Apple 鼠标驱动";
+        var touchpad = _inputSettings.IsPrecisionTouchpadEnabled ? "Windows 精确式触控板已启用" : "Windows 精确式触控板未启用";
+        MessageBox.Show(this, $"{mouse}\r\n{touchpad}\r\nMagic Control 自有 A1657/A1644 过滤驱动尚未签名或部署。",
+            "驱动状态", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void ShowHelp()
+    {
+        MessageBox.Show(this,
+            "通过菜单切换妙控鼠标、键盘和触控板页面。上方设备列表可切换已发现的 HID 集合。\r\n灰色选项表示当前版本尚未实现或缺少设备级驱动支持。",
+            "Magic Control 帮助", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void OpenDeviceDiagnostics()
+    {
+        var answer = MessageBox.Show(this,
+            "输入诊断只读取鼠标或触控板 HID 集合。不会打开键盘集合，也不会保存原始报告。",
+            "输入诊断", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+        if (answer == DialogResult.OK)
+        {
+            SelectFirstDiagnosticDevice();
+            _ = StartDiagnosticsAsync();
+        }
+    }
+
+    private async Task ToggleDiagnosticsAsync()
+    {
+        if (_diagnosticsRunning)
+            await StopDiagnosticsAsync();
+        else
+        {
+            SelectFirstDiagnosticDevice();
+            await StartDiagnosticsAsync();
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -434,9 +937,9 @@ public sealed class MainForm : Form
             Text = title,
             Location = location,
             Size = size,
-            ForeColor = Color.FromArgb(220, 226, 236),
-            BackColor = Color.FromArgb(22, 28, 38),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left
+            ForeColor = Color.FromArgb(52, 57, 63),
+            BackColor = Color.White,
+            Dock = DockStyle.Fill
         };
     }
 
@@ -446,7 +949,7 @@ public sealed class MainForm : Form
         {
             Text = text,
             AutoSize = true,
-            ForeColor = Color.FromArgb(180, 188, 200),
+            ForeColor = Color.FromArgb(65, 70, 76),
             Location = location
         });
     }
@@ -464,10 +967,8 @@ public sealed class MainForm : Form
         button.Text = text;
         button.Location = location;
         button.Size = new Size(width, 34);
-        button.FlatStyle = FlatStyle.Flat;
-        button.BackColor = Color.FromArgb(48, 104, 190);
-        button.ForeColor = Color.White;
-        button.FlatAppearance.BorderSize = 0;
+        button.UseVisualStyleBackColor = true;
+        button.ForeColor = Color.FromArgb(38, 42, 47);
     }
 
     private void RefreshFeatureStatus()
@@ -675,7 +1176,6 @@ public sealed class MainForm : Form
 
         _scanRunning = true;
         _scanButton.Enabled = false;
-        _startDiagnosticsButton.Enabled = false;
         _status.Text = "正在扫描 Windows HID 设备…";
 
         try
@@ -683,23 +1183,20 @@ public sealed class MainForm : Form
             Interlocked.Exchange(ref _diagnosticsSessionId, 0);
             await _inputReader.StopAsync();
             _diagnosticsRunning = false;
-            _stopDiagnosticsButton.Enabled = false;
             var devices = await Task.Run(_discovery.ScanAppleDevices);
             _deviceList.BeginUpdate();
             _deviceList.Items.Clear();
             foreach (var device in devices)
                 AddDevice(device);
             _deviceList.EndUpdate();
-            _deviceSummary.Text = devices.Count == 0
-                ? "未发现设备 · 请确认蓝牙已开启、设备已配对且电量充足，然后重新扫描。"
-                : $"发现 {devices.Count} 个 HID 集合 · 同一设备可能显示多个接口；选择鼠标或触控板集合查看输入诊断。";
+            RefreshDevicePicker();
 
             if (deviceToRecover is not null)
                 await TryRecoverDiagnosticsAsync(deviceToRecover, devices);
 
             _status.Text = devices.Count == 0
-                ? "扫描完成：未发现 Apple 妙控设备。"
-                : $"扫描完成：发现 {devices.Count} 个 Apple HID 集合。";
+                ? "未发现 Apple 妙控设备。请确认蓝牙已开启、设备已配对。"
+                : $"已连接 {devices.Count} 个 Apple HID 集合。";
             if (deviceToRecover is null)
                 _diagnosticStatus.Text = "诊断未启动。选择鼠标或触控板集合后即可开始。";
             RefreshFeatureStatus();
@@ -778,7 +1275,7 @@ public sealed class MainForm : Form
             return;
 
         _batteryRefreshRunning = true;
-        _refreshBatteryButton.Enabled = false;
+        _refreshBatteryMenuItem.Enabled = false;
         try
         {
             var batteries = (await Task.Run(_batteryService.ReadAppleDeviceBatteries)).ToList();
@@ -795,30 +1292,37 @@ public sealed class MainForm : Form
             if (mouse2024Battery is not null)
                 batteries.Add(mouse2024Battery);
 
-            _batteryStatus.Text = batteries.Count == 0
+            var batteryText = batteries.Count == 0
                 ? "Windows 未提供可用电量。A1657 和 USB‑C 妙控鼠标读取仍属实验性；未确认型号不会显示估算值。"
                 : string.Join(Environment.NewLine, batteries
                     .GroupBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
                     .Select(x => $"{LocalizeBatteryDeviceName(x.First().DeviceName)}：{x.First().Percentage}%"));
+            foreach (var label in _batteryLabels)
+                label.Text = batteryText;
         }
         catch (Exception ex)
         {
-            _batteryStatus.Text = $"电池状态暂不可用：{ex.Message}";
+            foreach (var label in _batteryLabels)
+                label.Text = $"电池状态暂不可用：{ex.Message}";
         }
         finally
         {
             _batteryRefreshRunning = false;
-            _refreshBatteryButton.Enabled = true;
+            _refreshBatteryMenuItem.Enabled = true;
         }
     }
 
     private async Task StartDiagnosticsAsync()
     {
         if (_deviceList.SelectedItems.Count == 0 ||
-            _deviceList.SelectedItems[0].Tag is not HidDeviceInfo device)
+            _deviceList.SelectedItems[0].Tag is not HidDeviceInfo device ||
+            !device.SupportsInputDiagnostics)
+        {
+            MessageBox.Show(this, "未发现可诊断的鼠标或触控板 HID 集合。键盘集合不会打开。",
+                "无法开始诊断", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
+        }
 
-        _startDiagnosticsButton.Enabled = false;
         _scanButton.Enabled = false;
         _diagnosticStatus.Text = "正在打开所选 HID 集合…";
 
@@ -836,7 +1340,6 @@ public sealed class MainForm : Form
                     ? "A1657 触控解析已启动（筛选驱动采集路径），等待 0x12 报告。"
                     : "A1657 触控解析已启动（直接 HID 读取），等待 0x12 报告；签名筛选驱动不可用。"
                 : "输入诊断运行中：只统计报告长度并立即丢弃原始数据。";
-            _stopDiagnosticsButton.Enabled = true;
         }
         catch (Exception ex)
         {
@@ -845,7 +1348,6 @@ public sealed class MainForm : Form
             _pendingReconnectDevice = null;
             Interlocked.Exchange(ref _diagnosticsSessionId, 0);
             _diagnosticStatus.Text = $"无法启动输入诊断：{ex.Message}";
-            _stopDiagnosticsButton.Enabled = false;
         }
         finally
         {
@@ -856,7 +1358,6 @@ public sealed class MainForm : Form
 
     private async Task StopDiagnosticsAsync()
     {
-        _stopDiagnosticsButton.Enabled = false;
         _diagnosticStatus.Text = "正在停止输入诊断…";
         Interlocked.Exchange(ref _diagnosticsSessionId, 0);
         await _inputReader.StopAsync();
@@ -876,7 +1377,6 @@ public sealed class MainForm : Form
         {
             _diagnosticsDevice = previousDevice;
             _pendingReconnectDevice = previousDevice;
-            _stopDiagnosticsButton.Enabled = true;
             _diagnosticStatus.Text = "所选设备已断开或匹配不唯一。正在等待原 HID 集合重新出现。";
             return;
         }
@@ -900,14 +1400,12 @@ public sealed class MainForm : Form
                     ? "A1657 已重新连接，触控诊断已恢复，等待 0x12 报告。"
                     : "A1657 已重新连接，直接 HID 诊断已恢复，等待 0x12 报告。"
                 : "已重新打开唯一匹配的原 HID 集合，输入诊断已恢复。";
-            _stopDiagnosticsButton.Enabled = true;
         }
         catch (Exception ex)
         {
             _diagnosticsDevice = previousDevice;
             _pendingReconnectDevice = previousDevice;
             _diagnosticsRunning = false;
-            _stopDiagnosticsButton.Enabled = true;
             _diagnosticStatus.Text = $"检测到设备重连，但恢复输入诊断失败：{ex.Message}";
         }
     }
@@ -1001,7 +1499,6 @@ public sealed class MainForm : Form
                     return;
 
                 _diagnosticsRunning = false;
-                _stopDiagnosticsButton.Enabled = false;
                 _diagnosticStatus.Text = $"输入读取已停止：{e.Exception.Message}";
                 UpdateDiagnosticButtons();
             }));
@@ -1015,9 +1512,9 @@ public sealed class MainForm : Form
             _deviceList.SelectedItems[0].Tag is HidDeviceInfo device &&
             device.SupportsInputDiagnostics;
 
-        _startDiagnosticsButton.Enabled = selectedCanRead && !_diagnosticsRunning;
-        _stopDiagnosticsButton.Enabled = _diagnosticsRunning || _pendingReconnectDevice is not null;
-        _stopDiagnosticsButton.Text = _pendingReconnectDevice is null ? "停止诊断" : "取消自动重连";
+        _startDiagnosticsMenuItem.Enabled = selectedCanRead && !_diagnosticsRunning;
+        _stopDiagnosticsMenuItem.Enabled = _diagnosticsRunning || _pendingReconnectDevice is not null;
+        _stopDiagnosticsMenuItem.Text = _pendingReconnectDevice is null ? "停止输入诊断" : "取消自动重连";
         var supportedA1657Collections = _deviceList.Items.Cast<ListViewItem>()
             .Select(item => item.Tag)
             .OfType<HidDeviceInfo>()
