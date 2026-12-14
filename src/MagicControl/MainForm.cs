@@ -1435,8 +1435,7 @@ public sealed class MainForm : Form
 
     private async Task StartDiagnosticsAsync()
     {
-        if (_deviceList.SelectedItems.Count == 0 ||
-            _deviceList.SelectedItems[0].Tag is not HidDeviceInfo device ||
+        if (_deviceSelector.SelectedItem is not HidDeviceInfo device ||
             !device.SupportsInputDiagnostics)
         {
             MessageBox.Show(this, "未发现可诊断的鼠标或触控板 HID 集合。键盘集合不会打开。",
@@ -1542,9 +1541,8 @@ public sealed class MainForm : Form
             {
                 if (!IsDisposed)
                 {
-                    var isA1657 = _deviceList.SelectedItems.Count > 0 &&
-                        _deviceList.SelectedItems[0].Tag is HidDeviceInfo selected &&
-                        MagicMouseTouchProcessor.IsSupportedDevice(selected);
+                    var isA1657 = _diagnosticsDevice is not null &&
+                        MagicMouseTouchProcessor.IsSupportedDevice(_diagnosticsDevice);
                     var decodeStats = isA1657
                         ? $" · A1657 触控报告：已解析 {e.TouchReportsDecoded:N0}，已忽略 {e.TouchReportsRejected:N0}"
                         : string.Empty;
@@ -1658,8 +1656,7 @@ public sealed class MainForm : Form
 
     private void UpdateDiagnosticButtons()
     {
-        var selectedCanRead = _deviceList.SelectedItems.Count > 0 &&
-            _deviceList.SelectedItems[0].Tag is HidDeviceInfo device &&
+        var selectedCanRead = _deviceSelector.SelectedItem is HidDeviceInfo device &&
             device.SupportsInputDiagnostics;
 
         _startDiagnosticsMenuItem.Enabled = selectedCanRead && !_diagnosticsRunning;
