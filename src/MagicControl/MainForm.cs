@@ -1233,6 +1233,28 @@ public sealed class MainForm : Form
 
             if (deviceToRecover is not null)
                 await TryRecoverDiagnosticsAsync(deviceToRecover, devices);
+            else if (!_diagnosticsRunning)
+            {
+                var supportedMice = devices
+                    .Where(MagicMouseTouchProcessor.IsSupportedDevice)
+                    .ToArray();
+                // Keep the A1657 read pump active so configured gestures work
+                // without requiring the user to open the diagnostic command.
+                // Ambiguous devices still require explicit user selection.
+                if (supportedMice.Length == 1)
+                {
+                    var item = _deviceList.Items.Cast<ListViewItem>()
+                        .FirstOrDefault(candidate => candidate.Tag is HidDeviceInfo device &&
+                            string.Equals(device.DevicePath, supportedMice[0].DevicePath, StringComparison.OrdinalIgnoreCase));
+                    if (item is not null)
+                    {
+                        item.Selected = true;
+                        item.Focused = true;
+                        _deviceSelector.SelectedItem = supportedMice[0];
+                        await StartDiagnosticsAsync();
+                    }
+                }
+            }
 
             _status.Text = devices.Count == 0
                 ? "未发现 Apple 妙控设备。请确认蓝牙已开启、设备已配对。"
