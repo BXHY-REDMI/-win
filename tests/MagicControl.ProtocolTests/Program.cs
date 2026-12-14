@@ -540,6 +540,8 @@ static class Program
         var settings = new AppSettings();
         if (settings.EnableGestureActions)
             throw new Exception("Windows gesture injection must be disabled by default.");
+        if (settings.EnableA1644AppleModifierMap)
+            throw new Exception("A1644 keyboard remapping must remain disabled until explicitly applied.");
     }
     static byte[] ReportWithContact(int x)
     {

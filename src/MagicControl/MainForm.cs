@@ -1044,18 +1044,23 @@ public sealed class MainForm : Form
         }
 
         var keyboardFilterAvailable = false;
+        string? keyboardFilterError = null;
         try
         {
             using var keyboardFilter = new MagicKeyboardFilterClient();
             keyboardFilterAvailable = keyboardFilter.TryOpen();
+            if (keyboardFilterAvailable && _settings.EnableA1644AppleModifierMap)
+                keyboardFilter.SetRules(CreateA1644AppleModifierMap());
         }
-        catch { }
+        catch (Exception ex) { keyboardFilterError = ex.Message; }
         _applyKeyboardLayout.Enabled = keyboard is not null && keyboardFilterAvailable;
         _restoreKeyboardLayout.Enabled = keyboard is not null && keyboardFilterAvailable;
         _keyboardDriverStatus.Text = keyboard is null
             ? "A1644 未连接。专用键盘过滤器只匹配 A1644，不会改变其他键盘。"
             : keyboardFilterAvailable
-                ? "A1644 专用键盘过滤器已连接。可应用设备级 Win / Alt 映射。Fn 媒体键协议仍在验证。"
+                ? keyboardFilterError is null
+                    ? "A1644 专用键盘过滤器已连接。设备级 Win / Alt 映射会在下次启动 Magic Control 时恢复。Fn 媒体键协议仍在验证。"
+                    : $"A1644 过滤器已连接，但映射设置失败：{keyboardFilterError}"
                 : "已检测到 A1644。专用键盘过滤器尚未签名部署；当前 Windows 键盘输入栈不会被修改。";
 
         var mouseDriver = _inputSettings.IsAppleWirelessMouseDriverInstalled;
@@ -1154,6 +1159,8 @@ public sealed class MainForm : Form
             if (!filter.TryOpen())
                 throw new InvalidOperationException("A1644 专用过滤器尚未签名并部署，未修改任何键盘设置。");
             filter.SetRules(CreateA1644AppleModifierMap());
+            _settings.EnableA1644AppleModifierMap = true;
+            _settings.Save();
             _status.Text = "已向 A1644 键盘过滤器应用 Win / Alt 映射。";
             MessageBox.Show(this, "A1644 专用 Win / Alt 映射已应用；其他键盘不受影响。",
                 "A1644 键盘映射", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1175,6 +1182,8 @@ public sealed class MainForm : Form
             if (!filter.TryOpen())
                 throw new InvalidOperationException("A1644 专用过滤器尚未签名并部署，未修改任何键盘设置。");
             filter.SetRules(Array.Empty<MagicKeyboardMapRule>());
+            _settings.EnableA1644AppleModifierMap = false;
+            _settings.Save();
             MessageBox.Show(this, "已清除 A1644 专用映射，其他键盘不受影响。",
                 "A1644 键盘映射", MessageBoxButtons.OK, MessageBoxIcon.Information);
             RefreshFeatureStatus();

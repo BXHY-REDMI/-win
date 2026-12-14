@@ -12,6 +12,7 @@ public sealed class AppSettings
     public bool EnableSingleFingerTapClick { get; set; }
     public bool EnableTwoFingerTapRightClick { get; set; }
     public bool EnableThreeFingerTapMiddleClick { get; set; }
+    public bool EnableA1644AppleModifierMap { get; set; }
 
     public static string SettingsDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagicControl");
