@@ -30,6 +30,8 @@ public sealed class MagicMouseFilterClient : IDisposable
     private const int PacketHeaderLength = 8;
     private const int MaximumReportLength = 256;
     private SafeFileHandle? _handle;
+    private string? _openedDevicePath;
+    private string? _openedDeviceInstanceId;
 
     public bool IsOpen => _handle is { IsInvalid: false, IsClosed: false };
 
@@ -60,8 +62,14 @@ public sealed class MagicMouseFilterClient : IDisposable
         var supported = presentDevices
             .Where(MagicControl.Protocol.MagicMouseTouchProcessor.IsSupportedDevice)
             .ToArray();
+        // The UI selection may be older than this fresh PnP scan. Require both
+        // the interface path and devnode instance ID to match so a re-enumerated
+        // or replaced device cannot inherit a stale parent-chain association.
         return supported.Length == 1 &&
+               !string.IsNullOrWhiteSpace(selectedDevice.DeviceInstanceId) &&
                string.Equals(supported[0].DevicePath, selectedDevice.DevicePath,
+                   StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(supported[0].DeviceInstanceId, selectedDevice.DeviceInstanceId,
                    StringComparison.OrdinalIgnoreCase);
     }
 
@@ -70,9 +78,19 @@ public sealed class MagicMouseFilterClient : IDisposable
         ArgumentNullException.ThrowIfNull(selectedDevice);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (IsOpen)
-            return true;
+        {
+            if (string.Equals(_openedDevicePath, selectedDevice.DevicePath, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_openedDeviceInstanceId, selectedDevice.DeviceInstanceId, StringComparison.OrdinalIgnoreCase))
+                return true;
 
-        DisposeHandle();
+            // A client can be reused after the UI changes its selection. Never
+            // keep returning a handle that was proven for a different HID devnode.
+            DisposeHandle();
+        }
+        else
+        {
+            DisposeHandle();
+        }
 
         // The filter interface is tied to its SetupAPI devnode. Match that
         // devnode to the selected HID collection itself or one of its actual
@@ -164,6 +182,8 @@ public sealed class MagicMouseFilterClient : IDisposable
         }
 
         _handle = candidate;
+        _openedDevicePath = selectedDevice.DevicePath;
+        _openedDeviceInstanceId = selectedDevice.DeviceInstanceId;
         return true;
     }
 
@@ -242,6 +262,8 @@ public sealed class MagicMouseFilterClient : IDisposable
     {
         _handle?.Dispose();
         _handle = null;
+        _openedDevicePath = null;
+        _openedDeviceInstanceId = null;
     }
 
     private static readonly IntPtr InvalidHandleValue = new(-1);
