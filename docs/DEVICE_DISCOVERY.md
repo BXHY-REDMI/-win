@@ -27,9 +27,13 @@ These are descriptor-level hints, not proof of a particular Apple product or sup
 
 ## Next engineering step
 
-The bounded, cancellable input reader is implemented for explicitly selected mouse and touchpad collections. It intentionally discards report bytes, so it cannot support protocol reverse-engineering. A separate privacy-conscious capture path and exact-model hardware evidence are required before adding decoders.
+The bounded, cancellable input reader is implemented for explicitly selected mouse and touchpad collections. It reports read metadata and decodes only supported A1657 touch frames; raw report buffers are cleared and are not persisted. The optional filter copy is held only in memory and cleared after parsing. Exact-model hardware evidence is still required before claiming compatibility.
 
 
 ## Apple vendor identifiers
 
 The discovery filter accepts Apple USB VID `0x05AC` and Apple's Bluetooth SIG vendor identifier `0x004C`. This matters because Bluetooth-connected Apple peripherals may report `0x004C` rather than the USB vendor ID. Known product-ID labels are explicitly marked as PID matches; they are identification hints, not proof of full protocol compatibility.
+
+## Device change recovery
+
+During an explicitly started input diagnostic, Windows HID arrival/removal notifications trigger a debounced rescan. The selected collection is reopened only when exactly one present collection matches its PnP instance ID, VID/PID, and HID usage. Missing or ambiguous matches remain stopped and wait for another device notification. IDs stay in memory and are not logged or persisted. Pressing Stop or starting a manual scan cancels recovery.

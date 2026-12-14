@@ -47,6 +47,9 @@ public sealed class MainForm : Form
     private bool _diagnosticsRunning;
     private bool _modeCommandRunning;
     private bool _scanRunning;
+    private long _diagnosticsSessionId;
+    private HidDeviceInfo? _diagnosticsDevice;
+    private HidDeviceInfo? _pendingReconnectDevice;
     private bool _allowClose;
     private bool _shutdownStarted;
     private string? _lastTouchText;
@@ -222,7 +225,11 @@ public sealed class MainForm : Form
             if (!_shutdownStarted && !_scanRunning)
             {
                 _status.Text = "Device connection changed. Refreshing device list…";
-                await ScanDevicesAsync();
+                await ScanDevicesAsync(deviceChange: true);
+            }
+            else if (!_shutdownStarted && _scanRunning)
+            {
+                _deviceRefreshTimer.Start();
             }
         };
         _batteryRefreshTimer.Tick += async (_, _) => await RefreshBatteryStatusAsync();
@@ -250,6 +257,8 @@ public sealed class MainForm : Form
         if (m.Msg == WmInputDeviceChange &&
             (m.WParam.ToInt32() == DeviceArrival || m.WParam.ToInt32() == DeviceRemoval))
         {
+            if (_diagnosticsDevice is not null)
+                _pendingReconnectDevice = _diagnosticsDevice;
             _deviceRefreshTimer.Stop();
             _deviceRefreshTimer.Start();
         }
@@ -534,10 +543,17 @@ public sealed class MainForm : Form
         Close();
     }
 
-    private async Task ScanDevicesAsync()
+    private async Task ScanDevicesAsync(bool deviceChange = false)
     {
         if (_scanRunning || _shutdownStarted)
             return;
+
+        if (!deviceChange)
+        {
+            _diagnosticsDevice = null;
+            _pendingReconnectDevice = null;
+        }
+        var deviceToRecover = deviceChange ? _pendingReconnectDevice : null;
 
         _scanRunning = true;
         _scanButton.Enabled = false;
@@ -546,6 +562,7 @@ public sealed class MainForm : Form
 
         try
         {
+            Interlocked.Exchange(ref _diagnosticsSessionId, 0);
             await _inputReader.StopAsync();
             _diagnosticsRunning = false;
             _stopDiagnosticsButton.Enabled = false;
@@ -556,10 +573,14 @@ public sealed class MainForm : Form
                 AddDevice(device);
             _deviceList.EndUpdate();
 
+            if (deviceToRecover is not null)
+                await TryRecoverDiagnosticsAsync(deviceToRecover, devices);
+
             _status.Text = devices.Count == 0
                 ? "Scan complete. No Apple HID devices were found."
                 : $"Scan complete. Found {devices.Count} Apple HID collection(s).";
-            _diagnosticStatus.Text = "Input test is idle. Select a mouse or trackpad collection to begin.";
+            if (deviceToRecover is null)
+                _diagnosticStatus.Text = "Input test is idle. Select a mouse or trackpad collection to begin.";
             RefreshFeatureStatus();
         }
         catch (Exception ex)
@@ -678,6 +699,9 @@ public sealed class MainForm : Form
             _lastTouchText = null;
             _lastGestureText = null;
             await _inputReader.StartAsync(device);
+            Interlocked.Exchange(ref _diagnosticsSessionId, _inputReader.SessionId);
+            _diagnosticsDevice = device;
+            _pendingReconnectDevice = null;
             _diagnosticsRunning = true;
             _diagnosticStatus.Text = MagicMouseTouchProcessor.IsSupportedDevice(device)
                 ? _inputReader.IsUsingFilterCapture
@@ -689,6 +713,9 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             _diagnosticsRunning = false;
+            _diagnosticsDevice = null;
+            _pendingReconnectDevice = null;
+            Interlocked.Exchange(ref _diagnosticsSessionId, 0);
             _diagnosticStatus.Text = $"Input test could not start: {ex.Message}";
             _stopDiagnosticsButton.Enabled = false;
         }
@@ -703,10 +730,58 @@ public sealed class MainForm : Form
     {
         _stopDiagnosticsButton.Enabled = false;
         _diagnosticStatus.Text = "Stopping input test…";
+        Interlocked.Exchange(ref _diagnosticsSessionId, 0);
         await _inputReader.StopAsync();
         _diagnosticsRunning = false;
+        _diagnosticsDevice = null;
+        _pendingReconnectDevice = null;
         _diagnosticStatus.Text = "Input test stopped. Raw reports were not stored.";
         UpdateDiagnosticButtons();
+    }
+
+    private async Task TryRecoverDiagnosticsAsync(
+        HidDeviceInfo previousDevice,
+        IReadOnlyList<HidDeviceInfo> presentDevices)
+    {
+        var replacement = HidDeviceRecoveryMatcher.FindUniqueMatch(previousDevice, presentDevices);
+        if (replacement is null)
+        {
+            _diagnosticsDevice = previousDevice;
+            _pendingReconnectDevice = previousDevice;
+            _stopDiagnosticsButton.Enabled = true;
+            _diagnosticStatus.Text = "Selected device is disconnected or ambiguous. Waiting for its exact HID collection to return.";
+            return;
+        }
+
+        try
+        {
+            await _inputReader.StartAsync(replacement);
+            Interlocked.Exchange(ref _diagnosticsSessionId, _inputReader.SessionId);
+            _diagnosticsDevice = replacement;
+            _pendingReconnectDevice = null;
+            _diagnosticsRunning = true;
+            var item = _deviceList.Items.Cast<ListViewItem>()
+                .FirstOrDefault(candidate => ReferenceEquals(candidate.Tag, replacement));
+            if (item is not null)
+            {
+                item.Selected = true;
+                item.Focused = true;
+            }
+            _diagnosticStatus.Text = MagicMouseTouchProcessor.IsSupportedDevice(replacement)
+                ? _inputReader.IsUsingFilterCapture
+                    ? "A1657 input diagnostics resumed after reconnect; waiting for report 0x12 frames."
+                    : "A1657 direct HID diagnostics resumed after reconnect; waiting for report 0x12 frames."
+                : "Input diagnostics resumed for the same uniquely matched HID collection.";
+            _stopDiagnosticsButton.Enabled = true;
+        }
+        catch (Exception ex)
+        {
+            _diagnosticsDevice = previousDevice;
+            _pendingReconnectDevice = previousDevice;
+            _diagnosticsRunning = false;
+            _stopDiagnosticsButton.Enabled = true;
+            _diagnosticStatus.Text = $"Automatic reconnect detected, but input recovery failed: {ex.Message}";
+        }
     }
 
     private void InputReader_ReportRead(object? sender, HidInputReportEventArgs e)
@@ -787,6 +862,8 @@ public sealed class MainForm : Form
         {
             BeginInvoke(new Action(() =>
             {
+                if (e.SessionId != Interlocked.Read(ref _diagnosticsSessionId))
+                    return;
                 if (IsDisposed)
                     return;
 
@@ -806,7 +883,8 @@ public sealed class MainForm : Form
             device.SupportsInputDiagnostics;
 
         _startDiagnosticsButton.Enabled = selectedCanRead && !_diagnosticsRunning;
-        _stopDiagnosticsButton.Enabled = _diagnosticsRunning;
+        _stopDiagnosticsButton.Enabled = _diagnosticsRunning || _pendingReconnectDevice is not null;
+        _stopDiagnosticsButton.Text = _pendingReconnectDevice is null ? "Stop test" : "Cancel reconnect";
         var supportedA1657Collections = _deviceList.Items.Cast<ListViewItem>()
             .Select(item => item.Tag)
             .OfType<HidDeviceInfo>()

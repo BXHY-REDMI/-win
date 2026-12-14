@@ -32,6 +32,8 @@ public sealed class HidInputReportReader : IAsyncDisposable
     private MagicMouseTouchProcessor? _touchProcessor;
 
     public bool IsUsingFilterCapture { get; private set; }
+    public long SessionId => Interlocked.Read(ref _sessionId);
+    private long _sessionId;
 
     public event EventHandler<HidInputReportEventArgs>? ReportRead;
     public event EventHandler<HidInputReadErrorEventArgs>? ReadError;
@@ -117,8 +119,9 @@ public sealed class HidInputReportReader : IAsyncDisposable
             IsUsingFilterCapture = filterClient?.IsOpen == true;
             _stream = stream;
             _cancellation = cancellation;
+            var sessionId = Interlocked.Increment(ref _sessionId);
             _readerTask = ReadLoopAsync(
-                stream, device.InputReportLength, _touchProcessor, filterClient, cancellation.Token);
+                stream, device.InputReportLength, _touchProcessor, filterClient, cancellation.Token, sessionId);
         }
         finally
         {
@@ -144,7 +147,8 @@ public sealed class HidInputReportReader : IAsyncDisposable
         int reportLength,
         MagicMouseTouchProcessor? touchProcessor,
         MagicMouseFilterClient? filterClient,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long sessionId)
     {
         var buffer = new byte[reportLength];
         long readOperations = 0;
@@ -263,7 +267,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            RaiseReadError(ex);
+            RaiseReadError(ex, sessionId);
         }
         finally
         {
@@ -368,9 +372,9 @@ public sealed class HidInputReportReader : IAsyncDisposable
         }
     }
 
-    private void RaiseReadError(Exception exception)
+    private void RaiseReadError(Exception exception, long sessionId)
     {
-        var args = new HidInputReadErrorEventArgs(exception);
+        var args = new HidInputReadErrorEventArgs(exception, sessionId);
         var handlers = ReadError;
         if (handlers is null)
             return;
@@ -424,9 +428,10 @@ public sealed class HidInputReportEventArgs(
     public long TouchReportsRejected { get; } = touchReportsRejected;
 }
 
-public sealed class HidInputReadErrorEventArgs(Exception exception) : EventArgs
+public sealed class HidInputReadErrorEventArgs(Exception exception, long sessionId) : EventArgs
 {
     public Exception Exception { get; } = exception;
+    public long SessionId { get; } = sessionId;
 }
 
 

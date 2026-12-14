@@ -20,6 +20,7 @@ static class Program
             GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite(); GestureActionMappingIsDeterministic();
             DriverArchiveRejectsTraversalAndDuplicatePaths(); DriverArchiveExtractsValidPackage();
             MagicMouseFilterPacketIsValidated(); FilterCaptureRequiresUniqueSelectedA1657(); A1657ModeReportIsStrictlyTargeted();
+            BluetoothReconnectRequiresOneExactCollection();
             Console.WriteLine("Touch protocol, gesture, A1657 pipeline, and safety-default tests passed."); return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -344,6 +345,31 @@ static class Program
         var wrongLength = a1657Collection with { FeatureReportLength = 4 };
         if (MagicMouseModeService.TryBuildA1657MultitouchEnableReport(wrongLength, out _))
             throw new Exception("The A1657 feature report was allowed on a mismatched report length.");
+    }
+
+    static void BluetoothReconnectRequiresOneExactCollection()
+    {
+        var original = new HidDeviceInfo("Magic Mouse 2", "Apple", 0x004C, 0x0269,
+            @"\\?\hid#old-path", 0x01, 0x02, 22, 0, 0)
+        {
+            DeviceInstanceId = @"BTHENUM\SYNTHETIC_TEST_DEVICE"
+        };
+        var reconnected = original with { DevicePath = @"\\?\hid#new-path" };
+
+        if (!ReferenceEquals(reconnected, HidDeviceRecoveryMatcher.FindUniqueMatch(original, new[] { reconnected })))
+            throw new Exception("A unique reconnect with the same PnP and HID collection identity was not matched.");
+        if (HidDeviceRecoveryMatcher.FindUniqueMatch(original,
+                new[] { reconnected, reconnected with { DevicePath = @"\\?\hid#duplicate" } }) is not null)
+            throw new Exception("An ambiguous reconnect was accepted.");
+        if (HidDeviceRecoveryMatcher.FindUniqueMatch(original,
+                new[] { reconnected with { DeviceInstanceId = @"BTHENUM\OTHER_DEVICE" } }) is not null)
+            throw new Exception("A different Bluetooth device was accepted as the reconnect.");
+        if (HidDeviceRecoveryMatcher.FindUniqueMatch(original,
+                new[] { reconnected with { UsagePage = 0x01, Usage = 0x06 } }) is not null)
+            throw new Exception("A sibling keyboard collection was accepted as the mouse reconnect.");
+        if (HidDeviceRecoveryMatcher.FindUniqueMatch(original with { DeviceInstanceId = string.Empty },
+                new[] { reconnected }) is not null)
+            throw new Exception("A reconnect without a PnP identity was accepted.");
     }
 
     static void DriverArchiveRejectsTraversalAndDuplicatePaths()
