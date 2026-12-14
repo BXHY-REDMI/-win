@@ -7,6 +7,7 @@
 #define MAGIC_REPORT_MAX 256
 #define MAGIC_REPORT_QUEUE_CAPACITY 32
 #define IOCTL_MAGIC_GET_NEXT_REPORT CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_READ_DATA)
+#define IOCTL_MAGIC_GET_STATUS CTL_CODE(FILE_DEVICE_UNKNOWN, 0x801, METHOD_BUFFERED, FILE_READ_DATA)
 
 DEFINE_GUID(GUID_DEVINTERFACE_MAGICCONTROL_HIDFILTER,
     0x8f2b47a1, 0x6b30, 0x4d2d, 0x9c, 0x6a, 0x4e, 0x2b, 0x5f, 0x3a, 0x0d, 0x71);
@@ -16,6 +17,14 @@ typedef struct _MAGIC_REPORT_PACKET {
     ULONG Sequence;
     UCHAR Report[MAGIC_REPORT_MAX];
 } MAGIC_REPORT_PACKET, *PMAGIC_REPORT_PACKET;
+
+typedef struct _MAGIC_FILTER_STATUS {
+    ULONG Version;
+    ULONG QueueCapacity;
+    ULONG QueuedReports;
+    ULONG DroppedReports;
+    ULONG NextSequence;
+} MAGIC_FILTER_STATUS, *PMAGIC_FILTER_STATUS;
 
 typedef struct _DEVICE_CONTEXT {
     WDFSPINLOCK Lock;
@@ -153,6 +162,35 @@ MagicEvtIoDeviceControl(
     UNREFERENCED_PARAMETER(InputBufferLength);
 
     if (IoControlCode != IOCTL_MAGIC_GET_NEXT_REPORT) {
+        if (IoControlCode == IOCTL_MAGIC_GET_STATUS) {
+            PMAGIC_FILTER_STATUS output = NULL;
+            size_t bufferLength = 0;
+
+            if (OutputBufferLength < sizeof(MAGIC_FILTER_STATUS)) {
+                WdfRequestComplete(Request, STATUS_BUFFER_TOO_SMALL);
+                return;
+            }
+
+            status = WdfRequestRetrieveOutputBuffer(
+                Request, sizeof(MAGIC_FILTER_STATUS), (PVOID*)&output, &bufferLength);
+            if (!NT_SUCCESS(status)) {
+                WdfRequestComplete(Request, status);
+                return;
+            }
+
+            WdfSpinLockAcquire(context->Lock);
+            output->Version = 1;
+            output->QueueCapacity = MAGIC_REPORT_QUEUE_CAPACITY;
+            output->QueuedReports = context->Count;
+            output->DroppedReports = context->DroppedReports;
+            output->NextSequence = context->NextSequence;
+            WdfSpinLockRelease(context->Lock);
+
+            WdfRequestCompleteWithInformation(
+                Request, STATUS_SUCCESS, sizeof(MAGIC_FILTER_STATUS));
+            return;
+        }
+
         WdfRequestComplete(Request, STATUS_INVALID_DEVICE_REQUEST);
         return;
     }

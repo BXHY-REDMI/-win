@@ -6,10 +6,20 @@ on:
       - dev/magic-control-foundation
     paths:
       - "drivers/**"
+      - "src/MagicControl/Services/MagicMouseFilterClient.cs"
+      - "tests/MagicControl.ProtocolTests/**"
+      - "src/MagicControl/**"
+      - "src/MagicControl.sln"
+      - ".github/workflows/windows-ci.yml"
       - ".github/workflows/wdk-filter-ci.yml"
   pull_request:
     paths:
       - "drivers/**"
+      - "src/MagicControl/Services/MagicMouseFilterClient.cs"
+      - "tests/MagicControl.ProtocolTests/**"
+      - "src/MagicControl/**"
+      - "src/MagicControl.sln"
+      - ".github/workflows/windows-ci.yml"
       - ".github/workflows/wdk-filter-ci.yml"
   workflow_dispatch:
 

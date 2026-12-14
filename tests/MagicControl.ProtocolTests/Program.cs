@@ -283,6 +283,30 @@ static class Program
         BinaryPrimitives.WriteUInt32LittleEndian(oversized.AsSpan(0, 4), 257);
         if (MagicMouseFilterClient.TryParsePacket(oversized, (uint)oversized.Length, out _))
             throw new Exception("An oversized HID report was accepted.");
+
+        var statusPacket = new byte[20];
+        BinaryPrimitives.WriteUInt32LittleEndian(statusPacket.AsSpan(0, 4), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(statusPacket.AsSpan(4, 4), 32);
+        BinaryPrimitives.WriteUInt32LittleEndian(statusPacket.AsSpan(8, 4), 7);
+        BinaryPrimitives.WriteUInt32LittleEndian(statusPacket.AsSpan(12, 4), 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(statusPacket.AsSpan(16, 4), 99);
+        if (!MagicMouseFilterClient.TryParseStatusPacket(statusPacket, 20, out var status) ||
+            status is not { Version: 1, QueueCapacity: 32, QueuedReports: 7, DroppedReports: 2, NextSequence: 99 })
+            throw new Exception("A valid filter status packet was rejected or parsed incorrectly.");
+
+        if (MagicMouseFilterClient.TryParseStatusPacket(statusPacket, 19, out _) ||
+            MagicMouseFilterClient.TryParseStatusPacket(statusPacket, 21, out _))
+            throw new Exception("A filter status packet with a non-exact length was accepted.");
+
+        var unknownVersion = statusPacket.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(unknownVersion.AsSpan(0, 4), 2);
+        if (MagicMouseFilterClient.TryParseStatusPacket(unknownVersion, 20, out _))
+            throw new Exception("An unknown filter status protocol version was accepted.");
+
+        var invalidCount = statusPacket.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(invalidCount.AsSpan(8, 4), 33);
+        if (MagicMouseFilterClient.TryParseStatusPacket(invalidCount, 20, out _))
+            throw new Exception("A filter status queue count beyond capacity was accepted.");
     }
 
     static void FilterCaptureRequiresUniqueSelectedA1657()

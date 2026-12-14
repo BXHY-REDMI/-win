@@ -9,6 +9,9 @@ public sealed record CapturedHidReport(uint Sequence, byte[] Data)
     public byte ReportId => Data.Length == 0 ? (byte)0 : Data[0];
 }
 
+public sealed record MagicMouseFilterStatus(
+    uint Version, uint QueueCapacity, uint QueuedReports, uint DroppedReports, uint NextSequence);
+
 /// <summary>
 /// Read-only client for the optional A1657 KMDF filter interface.
 /// The client never writes HID reports or sends configuration commands.
@@ -25,9 +28,11 @@ public sealed class MagicMouseFilterClient : IDisposable
     private const uint FileShareWrite = 0x00000002;
     private const uint OpenExisting = 3;
     private const uint IoctlGetNextReport = 0x00226000;
+    private const uint IoctlGetStatus = 0x00226004;
     private const int ErrorNoMoreItems = 259;
     private const int ErrorDeviceNotConnected = 1167;
     private const int PacketHeaderLength = 8;
+    private const int StatusPacketLength = 20;
     private const int MaximumReportLength = 256;
     private SafeFileHandle? _handle;
     private string? _openedDevicePath;
@@ -229,6 +234,56 @@ public sealed class MagicMouseFilterClient : IDisposable
             throw new InvalidDataException(
                 "The Magic Control HID filter returned a malformed report packet.");
 
+        return true;
+    }
+
+    /// <summary>Reads queue diagnostics from protocol version 1 of the optional filter.</summary>
+    public bool TryGetStatus(out MagicMouseFilterStatus? status)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        status = null;
+        if (!IsOpen || _handle is null)
+            return false;
+
+        var buffer = new byte[StatusPacketLength];
+        if (!DeviceIoControl(
+            _handle, IoctlGetStatus, IntPtr.Zero, 0,
+            buffer, (uint)buffer.Length, out var bytesReturned, IntPtr.Zero))
+        {
+            var error = Marshal.GetLastWin32Error();
+            if (error == ErrorDeviceNotConnected)
+            {
+                DisposeHandle();
+                return false;
+            }
+
+            throw new Win32Exception(error,
+                "Unable to read Magic Mouse HID filter status.");
+        }
+
+        if (!TryParseStatusPacket(buffer, bytesReturned, out status))
+            throw new InvalidDataException(
+                "The Magic Control HID filter returned a malformed status packet.");
+
+        return true;
+    }
+
+    public static bool TryParseStatusPacket(
+        ReadOnlySpan<byte> packet, uint bytesReturned, out MagicMouseFilterStatus? status)
+    {
+        status = null;
+        if (bytesReturned != StatusPacketLength || packet.Length < StatusPacketLength)
+            return false;
+
+        var version = BitConverter.ToUInt32(packet[..4]);
+        var capacity = BitConverter.ToUInt32(packet.Slice(4, 4));
+        var queued = BitConverter.ToUInt32(packet.Slice(8, 4));
+        var dropped = BitConverter.ToUInt32(packet.Slice(12, 4));
+        var sequence = BitConverter.ToUInt32(packet.Slice(16, 4));
+        if (version != 1 || capacity is 0 or > 4096 || queued > capacity)
+            return false;
+
+        status = new MagicMouseFilterStatus(version, capacity, queued, dropped, sequence);
         return true;
     }
 
