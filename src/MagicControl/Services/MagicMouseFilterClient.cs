@@ -33,6 +33,21 @@ public sealed class MagicMouseFilterClient : IDisposable
 
     public bool IsOpen => _handle is { IsInvalid: false, IsClosed: false };
 
+    public static bool IsFilterDevnodeAssociated(
+        MagicControl.Models.HidDeviceInfo selectedDevice,
+        string filterDeviceInstanceId)
+    {
+        ArgumentNullException.ThrowIfNull(selectedDevice);
+        if (string.IsNullOrWhiteSpace(filterDeviceInstanceId) ||
+            string.IsNullOrWhiteSpace(selectedDevice.DeviceInstanceId))
+            return false;
+
+        return string.Equals(selectedDevice.DeviceInstanceId, filterDeviceInstanceId,
+                   StringComparison.OrdinalIgnoreCase) ||
+               selectedDevice.ParentDeviceInstanceIds.Any(parent =>
+                   string.Equals(parent, filterDeviceInstanceId, StringComparison.OrdinalIgnoreCase));
+    }
+
     public static bool IsUniqueSelectedDevice(
         MagicControl.Models.HidDeviceInfo selectedDevice,
         IReadOnlyList<MagicControl.Models.HidDeviceInfo> presentDevices)
@@ -106,17 +121,22 @@ public sealed class MagicMouseFilterClient : IDisposable
                 try
                 {
                     Marshal.WriteInt32(detailBuffer, IntPtr.Size == 8 ? 8 : 6);
+                    var devInfo = new SpDeviceInfoData { Size = Marshal.SizeOf<SpDeviceInfoData>() };
                     if (!SetupDiGetDeviceInterfaceDetail(
                         deviceInfoSet, ref interfaceData, detailBuffer,
-                        requiredSize, ref requiredSize, IntPtr.Zero))
+                        requiredSize, ref requiredSize, ref devInfo))
                         continue;
 
                     var path = Marshal.PtrToStringUni(IntPtr.Add(detailBuffer, 4));
                     if (string.IsNullOrWhiteSpace(path))
                         continue;
 
-                    // Multiple private interfaces are ambiguous. Never drain an
-                    // arbitrary device's queue; ordinary HID reads remain the fallback.
+                    var filterInstanceId = ReadDeviceInstanceId(deviceInfoSet, ref devInfo);
+                    if (!IsFilterDevnodeAssociated(selectedDevice, filterInstanceId))
+                        continue;
+
+                    // The exact PnP ancestor relationship is required; more than one
+                    // matching interface remains ambiguous and fails closed.
                     if (uniqueInterfacePath is not null)
                         return false;
                     uniqueInterfacePath = path;
@@ -227,6 +247,23 @@ public sealed class MagicMouseFilterClient : IDisposable
 
     private static readonly IntPtr InvalidHandleValue = new(-1);
 
+    private static string ReadDeviceInstanceId(IntPtr deviceInfoSet, ref SpDeviceInfoData deviceInfo)
+    {
+        var buffer = new System.Text.StringBuilder(512);
+        return SetupDiGetDeviceInstanceId(deviceInfoSet, ref deviceInfo, buffer, buffer.Capacity, out _)
+            ? buffer.ToString()
+            : string.Empty;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SpDeviceInfoData
+    {
+        public int Size;
+        public Guid ClassGuid;
+        public uint DevInst;
+        public IntPtr Reserved;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct SpDeviceInterfaceData
     {
@@ -252,7 +289,13 @@ public sealed class MagicMouseFilterClient : IDisposable
     private static extern bool SetupDiGetDeviceInterfaceDetail(
         IntPtr deviceInfoSet, ref SpDeviceInterfaceData deviceInterfaceData,
         IntPtr deviceInterfaceDetailData, int deviceInterfaceDetailDataSize,
-        ref int requiredSize, IntPtr deviceInfoData);
+        ref int requiredSize, ref SpDeviceInfoData deviceInfoData);
+
+    [DllImport("setupapi.dll", EntryPoint = "SetupDiGetDeviceInstanceIdW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiGetDeviceInstanceId(
+        IntPtr deviceInfoSet, ref SpDeviceInfoData deviceInfoData,
+        System.Text.StringBuilder deviceInstanceId, int deviceInstanceIdSize, out int requiredSize);
 
     [DllImport("setupapi.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
