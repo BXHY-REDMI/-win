@@ -233,8 +233,19 @@ static class Program
         var selected = new HidDeviceInfo(
             "Magic Mouse 2", "Apple", 0x004C, 0x0269,
             @"\\\\?\\hid#A1657-selected", 0x01, 0x02, 22, 0, 0);
+        selected = selected with
+        {
+            DeviceInstanceId = @"BTHENUM\\A1657_PARENT",
+            ParentDeviceInstanceIds = new[] { @"BTHENUM\\A1657_PARENT", @"ROOT\\BT" }
+        };
         if (!MagicMouseFilterClient.IsUniqueSelectedDevice(selected, new[] { selected }))
             throw new Exception("A single selected A1657 mouse collection was not accepted for filter capture.");
+        if (!MagicMouseFilterClient.IsFilterDevnodeAssociated(selected, @"bthenum\\a1657_parent"))
+            throw new Exception("The filter's exact parent devnode was not associated with the selected HID collection.");
+        if (MagicMouseFilterClient.IsFilterDevnodeAssociated(selected, @"BTHENUM\\OTHER"))
+            throw new Exception("An unrelated filter devnode was associated with the selected HID collection.");
+        if (MagicMouseFilterClient.IsFilterDevnodeAssociated(selected with { ParentDeviceInstanceIds = Array.Empty<string>() }, @"BTHENUM\\A1657_PARENT"))
+            throw new Exception("A filter devnode was associated without an ancestor chain.");
 
         var other = selected with { DevicePath = @"\\\\?\\hid#A1657-other" };
         if (MagicMouseFilterClient.IsUniqueSelectedDevice(selected, new[] { selected, other }))
