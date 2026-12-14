@@ -36,6 +36,8 @@ DRIVER_INITIALIZE DriverEntry;
 EVT_WDF_DRIVER_DEVICE_ADD MagicEvtDeviceAdd;
 EVT_WDF_IO_QUEUE_IO_INTERNAL_DEVICE_CONTROL MagicEvtIoInternalDeviceControl;
 EVT_WDF_IO_QUEUE_IO_DEVICE_CONTROL MagicEvtControlDeviceIoDeviceControl;
+EVT_WDF_REQUEST_COMPLETION_ROUTINE MagicEvtDisconnectCompletion;
+EVT_WDF_REQUEST_COMPLETION_ROUTINE MagicEvtConnectCompletion;
 VOID
 MagicKeyboardServiceCallback(
     _In_ PDEVICE_OBJECT DeviceObject,
@@ -160,19 +162,17 @@ MagicEvtIoInternalDeviceControl(
 {
     WDFDEVICE device = WdfIoQueueGetDevice(Queue);
     PDEVICE_CONTEXT context = DeviceGetContext(device);
+    PDRIVER_CONTEXT driverContext = DriverGetContext(WdfDeviceGetDriver(device));
     NTSTATUS status;
+    BOOLEAN isConnect = IoControlCode == IOCTL_INTERNAL_KEYBOARD_CONNECT;
+    BOOLEAN isDisconnect = IoControlCode == IOCTL_INTERNAL_KEYBOARD_DISCONNECT;
 
     UNREFERENCED_PARAMETER(OutputBufferLength);
     UNREFERENCED_PARAMETER(InputBufferLength);
 
-    if (IoControlCode == IOCTL_INTERNAL_KEYBOARD_CONNECT) {
+    if (isConnect) {
         CONNECT_DATA* connectData = NULL;
         size_t length = 0;
-
-        if (context->UpperConnectData.ClassService != NULL) {
-            WdfRequestComplete(Request, STATUS_SHARING_VIOLATION);
-            return;
-        }
 
         status = WdfRequestRetrieveInputBuffer(
             Request, sizeof(CONNECT_DATA), (PVOID*)&connectData, &length);
@@ -181,16 +181,78 @@ MagicEvtIoInternalDeviceControl(
             return;
         }
 
+        WdfSpinLockAcquire(driverContext->Lock);
+        if (context->UpperConnectData.ClassService != NULL) {
+            WdfSpinLockRelease(driverContext->Lock);
+            WdfRequestComplete(Request, STATUS_SHARING_VIOLATION);
+            return;
+        }
         context->UpperConnectData = *connectData;
+        WdfSpinLockRelease(driverContext->Lock);
         connectData->ClassDeviceObject = WdfDeviceWdmGetDeviceObject(device);
+        WdfRequestSetCompletionRoutine(
+            Request, MagicEvtConnectCompletion, (WDFCONTEXT)device);
 #pragma warning(disable: 4152)
         connectData->ClassService = MagicKeyboardServiceCallback;
 #pragma warning(default: 4152)
     }
+    else if (isDisconnect) {
+        WdfRequestSetCompletionRoutine(
+            Request, MagicEvtDisconnectCompletion, (WDFCONTEXT)device);
+    }
 
     WdfRequestFormatRequestUsingCurrentType(Request);
-    if (!WdfRequestSend(Request, WdfDeviceGetIoTarget(device), WDF_NO_SEND_OPTIONS))
+    if (!WdfRequestSend(Request, WdfDeviceGetIoTarget(device), WDF_NO_SEND_OPTIONS)) {
+        if (isConnect || isDisconnect)
+            WdfRequestSetCompletionRoutine(Request, NULL, NULL);
+        if (isConnect) {
+            WdfSpinLockAcquire(driverContext->Lock);
+            RtlZeroMemory(&context->UpperConnectData, sizeof(context->UpperConnectData));
+            WdfSpinLockRelease(driverContext->Lock);
+        }
         WdfRequestComplete(Request, WdfRequestGetStatus(Request));
+    }
+}
+
+VOID
+MagicEvtConnectCompletion(
+    _In_ WDFREQUEST Request,
+    _In_ WDFIOTARGET Target,
+    _In_ PWDF_REQUEST_COMPLETION_PARAMS Params,
+    _In_ WDFCONTEXT Context
+)
+{
+    WDFDEVICE device = (WDFDEVICE)Context;
+    PDEVICE_CONTEXT deviceContext = DeviceGetContext(device);
+    PDRIVER_CONTEXT driverContext = DriverGetContext(WdfDeviceGetDriver(device));
+
+    UNREFERENCED_PARAMETER(Target);
+    if (!NT_SUCCESS(Params->IoStatus.Status)) {
+        WdfSpinLockAcquire(driverContext->Lock);
+        RtlZeroMemory(&deviceContext->UpperConnectData, sizeof(deviceContext->UpperConnectData));
+        WdfSpinLockRelease(driverContext->Lock);
+    }
+    WdfRequestCompleteWithInformation(Request, Params->IoStatus.Status, Params->IoStatus.Information);
+}
+
+VOID
+MagicEvtDisconnectCompletion(
+    _In_ WDFREQUEST Request,
+    _In_ WDFIOTARGET Target,
+    _In_ PWDF_REQUEST_COMPLETION_PARAMS Params,
+    _In_ WDFCONTEXT Context
+)
+{
+    WDFDEVICE device = (WDFDEVICE)Context;
+    PDEVICE_CONTEXT deviceContext = DeviceGetContext(device);
+    PDRIVER_CONTEXT driverContext = DriverGetContext(WdfDeviceGetDriver(device));
+
+    UNREFERENCED_PARAMETER(Target);
+
+    WdfSpinLockAcquire(driverContext->Lock);
+    RtlZeroMemory(&deviceContext->UpperConnectData, sizeof(deviceContext->UpperConnectData));
+    WdfSpinLockRelease(driverContext->Lock);
+    WdfRequestCompleteWithInformation(Request, Params->IoStatus.Status, Params->IoStatus.Information);
 }
 
 VOID
@@ -267,13 +329,14 @@ MagicKeyboardServiceCallback(
     WDFDEVICE device = WdfWdmDeviceGetWdfDeviceHandle(DeviceObject);
     PDEVICE_CONTEXT deviceContext = DeviceGetContext(device);
     PDRIVER_CONTEXT driverContext = DriverGetContext(WdfDeviceGetDriver(device));
-    PSERVICE_CALLBACK_ROUTINE upperService =
-        (PSERVICE_CALLBACK_ROUTINE)(ULONG_PTR)deviceContext->UpperConnectData.ClassService;
-    PDEVICE_OBJECT upperDevice = deviceContext->UpperConnectData.ClassDeviceObject;
+    CONNECT_DATA upperConnectData;
+    PSERVICE_CALLBACK_ROUTINE upperService;
+    PDEVICE_OBJECT upperDevice;
     PKEYBOARD_INPUT_DATA current;
     ULONG ruleIndex;
 
     WdfSpinLockAcquire(driverContext->Lock);
+    upperConnectData = deviceContext->UpperConnectData;
     for (current = InputDataStart; current < InputDataEnd; current++) {
         USHORT extendedFlags = current->Flags & (KEY_E0 | KEY_E1);
         for (ruleIndex = 0; ruleIndex < driverContext->RuleCount; ruleIndex++) {
@@ -287,6 +350,8 @@ MagicKeyboardServiceCallback(
     }
     WdfSpinLockRelease(driverContext->Lock);
 
+    upperService = (PSERVICE_CALLBACK_ROUTINE)(ULONG_PTR)upperConnectData.ClassService;
+    upperDevice = upperConnectData.ClassDeviceObject;
     if (upperService != NULL)
         upperService(upperDevice, InputDataStart, InputDataEnd, InputDataConsumed);
 }
