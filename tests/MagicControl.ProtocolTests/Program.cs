@@ -14,6 +14,7 @@ static class Program
             RejectTruncatedAndWrongId(); DecodeGeneration1(); A1657EightByteMotionReportIsAccepted();
             A1657ContactStatesFollowProtocol(); ParserEnforcesMaximumContactCount();
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
+            StaleFramesAreIgnoredWithoutRewindingGestureState();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
             GestureActionsAreOptInByDefault(); PinchBaselineSurvivesScroll(); GestureOptionsRejectNonFinite(); GestureActionMappingIsDeterministic();
@@ -132,6 +133,26 @@ static class Program
         var e=new GestureEngine(); e.Process(Frame(P(1,0,0),P(2,100,0)));
         var g=e.Process(Frame(P(1,0,30),P(2,100,30)));
         Equal(GestureKind.TwoFingerScroll,g!.Kind); Equal(30.0,g.DeltaY);
+    }
+    static void StaleFramesAreIgnoredWithoutRewindingGestureState()
+    {
+        var e = new GestureEngine(new GestureEngineOptions(25, 18, 24));
+        e.Process(FrameAt(100, P(1, 0, 0)));
+        if (e.Process(FrameAt(300, P(1, 10, 0))) is not null)
+            throw new Exception("Sub-threshold movement emitted a gesture before a stale frame.");
+        if (e.Process(FrameAt(200, P(1, 1000, 0))) is not null)
+            throw new Exception("An out-of-order HID frame emitted a gesture.");
+        if (e.Process(FrameAt(400, P(1, 20, 0))) is not null)
+            throw new Exception("An out-of-order HID frame rewound the active gesture baseline.");
+        Equal(GestureKind.SwipeRight, e.Process(FrameAt(500, P(1, 30, 0)))?.Kind);
+
+        var released = new GestureEngine(new GestureEngineOptions(25, 18, 24));
+        released.Process(FrameAt(1000, P(1, 0, 0)));
+        released.Process(FrameAt(1200));
+        if (released.Process(FrameAt(1100, P(1, 1000, 0))) is not null ||
+            released.Process(FrameAt(1300, P(1, 1010, 0))) is not null ||
+            released.Process(FrameAt(1400, P(1, 1030, 0))) is not null)
+            throw new Exception("A stale frame after contact release established a new gesture baseline.");
     }
     static void PinchIsRecognised()
     {
@@ -401,7 +422,9 @@ static class Program
         Encode12Bit(x, 0, report.AsSpan(14, 8));
         return report;
     }
-    static TouchFrame Frame(params TouchPoint[] points) => new(MagicMouseModel.Generation2,MouseButtons.None,0,0,points,Environment.TickCount64*10000);
+    static long frameTimestamp;
+    static TouchFrame Frame(params TouchPoint[] points) => FrameAt(Interlocked.Increment(ref frameTimestamp) * 10_000, points);
+    static TouchFrame FrameAt(long timestamp100ns, params TouchPoint[] points) => new(MagicMouseModel.Generation2,MouseButtons.None,0,0,points,timestamp100ns);
     static TouchPoint P(byte id,int x,int y) => new(id,x,y,30,20,10,0,0x40);
     static void Equal<T>(T expected,T actual){if(!EqualityComparer<T>.Default.Equals(expected,actual))throw new Exception($"Expected {expected}, got {actual}.");}
 }

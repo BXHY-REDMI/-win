@@ -10,6 +10,8 @@
 
 The engine tracks contact IDs, establishes a fresh baseline when contacts change, ignores sub-threshold movement, and latches one-finger swipes and pinch events until all contacts are released. Two-finger scrolling emits incremental deltas.
 
+The HID reader timestamps reports with a monotonic clock. The engine ignores frames older than the newest accepted timestamp, including stale frames that arrive after contact release, so delayed reports cannot rewind the gesture baseline or trigger an action. This protects the recognizer from stale queued input; it does not establish real-device gesture compatibility.
+
 ## Safety and integration boundary
 
 This is a pure in-process recognition component. It does not inject mouse or keyboard input, change Windows settings, or install a driver. The HID reader now passes reports from the exact A1657 mouse collection into a model-gated parser/gesture bridge in memory and clears each raw buffer. The bridge is active only when the driver supplies report 0x12 touch frames. The existing Apple driver may not expose the required raw multitouch stream, so live hardware gesture recognition remains unverified and likely requires the project's own signed lower-filter driver.

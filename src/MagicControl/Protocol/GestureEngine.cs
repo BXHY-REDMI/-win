@@ -32,6 +32,7 @@ public sealed class GestureEngine
     private double _startX, _startY, _scrollX, _scrollY, _startDistance;
     private bool _gestureLatched;
     private int _contactCount;
+    private long _lastTimestamp100ns;
 
     public GestureEngine(GestureEngineOptions? options = null)
     {
@@ -42,10 +43,16 @@ public sealed class GestureEngine
     public GestureEvent? Process(TouchFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        // HID reports can arrive late after a transport or driver queue stalls.
+        // Do not let an older frame rewind contact baselines or trigger a gesture.
+        if (frame.Timestamp100ns < _lastTimestamp100ns)
+            return null;
+        _lastTimestamp100ns = frame.Timestamp100ns;
+
         var active = frame.Touches.Where(t => t.IsTouching).OrderBy(t => t.Id).ToArray();
         if (active.Length is < 1 or > 2)
         {
-            Reset();
+            ResetGestureState();
             return null;
         }
 
@@ -93,6 +100,12 @@ public sealed class GestureEngine
     }
 
     public void Reset()
+    {
+        ResetGestureState();
+        _lastTimestamp100ns = 0;
+    }
+
+    private void ResetGestureState()
     {
         _contactIds = Array.Empty<byte>();
         _contactCount = 0;

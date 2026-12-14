@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -186,7 +187,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
 
                                         capturedTouchReportSeen = true;
                                         if (touchProcessor.TryProcess(
-                                            capturedData, DateTime.UtcNow.Ticks, out var capturedFrame, out var capturedGesture))
+                                            capturedData, GetMonotonicTimestamp100ns(), out var capturedFrame, out var capturedGesture))
                                         {
                                             touchReportsDecoded++;
                                             RaiseTouchFrame(capturedFrame!);
@@ -221,7 +222,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
                         if (!capturedTouchReportSeen && bytesRead >= MinimumReportLength && bytesRead <= reportLength)
                         {
                             if (touchProcessor.TryProcess(
-                                buffer.AsSpan(0, bytesRead), DateTime.UtcNow.Ticks,
+                                buffer.AsSpan(0, bytesRead), GetMonotonicTimestamp100ns(),
                                 out var touchFrame, out var gesture))
                             {
                                 touchReportsDecoded++;
@@ -322,6 +323,14 @@ public sealed class HidInputReportReader : IAsyncDisposable
         _touchProcessor?.Reset();
         _touchProcessor = null;
         IsUsingFilterCapture = false;
+    }
+
+    private static long GetMonotonicTimestamp100ns()
+    {
+        var timestamp = Stopwatch.GetTimestamp();
+        var frequency = Stopwatch.Frequency;
+        return (timestamp / frequency) * 10_000_000L +
+               (timestamp % frequency) * 10_000_000L / frequency;
     }
 
     private void RaiseTouchFrame(TouchFrame frame)
