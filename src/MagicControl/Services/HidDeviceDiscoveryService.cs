@@ -316,6 +316,13 @@ public sealed class HidDeviceDiscoveryService
     private static extern bool SetupDiGetDeviceInterfaceDetail(
         IntPtr deviceInfoSet, ref SpDeviceInterfaceData deviceInterfaceData,
         IntPtr deviceInterfaceDetailData, int deviceInterfaceDetailDataSize,
+        ref int requiredSize, IntPtr deviceInfoData);
+
+    [DllImport("setupapi.dll", EntryPoint = "SetupDiGetDeviceInterfaceDetailW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiGetDeviceInterfaceDetail(
+        IntPtr deviceInfoSet, ref SpDeviceInterfaceData deviceInterfaceData,
+        IntPtr deviceInterfaceDetailData, int deviceInterfaceDetailDataSize,
         ref int requiredSize, ref SpDeviceInfoData deviceInfoData);
 
     [DllImport("setupapi.dll", EntryPoint = "SetupDiGetDeviceInstanceIdW", CharSet = CharSet.Unicode, SetLastError = true)]
