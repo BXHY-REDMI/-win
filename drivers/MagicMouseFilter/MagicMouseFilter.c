@@ -163,8 +163,8 @@ MagicEvtIoDeviceControl(
 
     if (IoControlCode != IOCTL_MAGIC_GET_NEXT_REPORT) {
         if (IoControlCode == IOCTL_MAGIC_GET_STATUS) {
-            PMAGIC_FILTER_STATUS output = NULL;
-            size_t bufferLength = 0;
+            PMAGIC_FILTER_STATUS statusOutput = NULL;
+            size_t statusBufferLength = 0;
 
             if (OutputBufferLength < sizeof(MAGIC_FILTER_STATUS)) {
                 WdfRequestComplete(Request, STATUS_BUFFER_TOO_SMALL);
@@ -172,18 +172,18 @@ MagicEvtIoDeviceControl(
             }
 
             status = WdfRequestRetrieveOutputBuffer(
-                Request, sizeof(MAGIC_FILTER_STATUS), (PVOID*)&output, &bufferLength);
+                Request, sizeof(MAGIC_FILTER_STATUS), (PVOID*)&statusOutput, &statusBufferLength);
             if (!NT_SUCCESS(status)) {
                 WdfRequestComplete(Request, status);
                 return;
             }
 
             WdfSpinLockAcquire(context->Lock);
-            output->Version = 1;
-            output->QueueCapacity = MAGIC_REPORT_QUEUE_CAPACITY;
-            output->QueuedReports = context->Count;
-            output->DroppedReports = context->DroppedReports;
-            output->NextSequence = context->NextSequence;
+            statusOutput->Version = 1;
+            statusOutput->QueueCapacity = MAGIC_REPORT_QUEUE_CAPACITY;
+            statusOutput->QueuedReports = context->Count;
+            statusOutput->DroppedReports = context->DroppedReports;
+            statusOutput->NextSequence = context->NextSequence;
             WdfSpinLockRelease(context->Lock);
 
             WdfRequestCompleteWithInformation(
