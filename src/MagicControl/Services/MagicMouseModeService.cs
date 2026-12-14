@@ -78,7 +78,7 @@ public sealed class MagicMouseModeService
         {
             return new A1657ModeCommandResult(
                 A1657ModeCommandStatus.DeviceNotFound,
-                "No Apple Magic Mouse 2 (A1657) Bluetooth HID collection is currently present.");
+                "当前未发现 Apple 妙控鼠标 2（A1657）蓝牙 HID 集合。");
         }
 
         var candidates = presentA1657
@@ -89,14 +89,14 @@ public sealed class MagicMouseModeService
         {
             return new A1657ModeCommandResult(
                 A1657ModeCommandStatus.UnsupportedCollection,
-                "A1657 is present, but no A1657 HID collection with the expected 3-byte feature report was found. No command was sent.");
+                "已发现 A1657，但没有找到特性报告长度为 3 字节的对应 HID 集合。未发送命令。");
         }
 
         if (candidates.Length != 1)
         {
             return new A1657ModeCommandResult(
                 A1657ModeCommandStatus.AmbiguousCollection,
-                "More than one matching A1657 HID collection was found. No command was sent to avoid duplicate or misdirected feature reports.");
+                "发现多个匹配的 A1657 HID 集合。为避免重复或误发特性报告，未发送命令。");
         }
 
         _ = TryBuildA1657MultitouchEnableReport(candidates[0], out var command);
@@ -127,7 +127,7 @@ public sealed class MagicMouseModeService
                 var error = Marshal.GetLastWin32Error();
                 return new A1657ModeCommandResult(
                     A1657ModeCommandStatus.DeviceOpenFailed,
-                    "Windows could not open the A1657 HID collection for a feature report.",
+                    "Windows 无法打开 A1657 HID 集合以发送特性报告。",
                     error);
             }
 
@@ -162,7 +162,7 @@ public sealed class MagicMouseModeService
                 cancellationToken.ThrowIfCancellationRequested();
                 return new A1657ModeCommandResult(
                     A1657ModeCommandStatus.TimedOut,
-                    "The four-second wait expired before Windows HID completed the synchronous request. The native call may still be pending; device mode is unconfirmed. Do not treat this as a successful mode change.");
+                    "等待 4 秒后 Windows HID 仍未完成同步请求。底层调用可能仍在执行；设备模式尚未确认，请勿视为切换成功。");
             }
 
             var result = await sendTask.ConfigureAwait(false);
@@ -170,13 +170,13 @@ public sealed class MagicMouseModeService
             {
                 return new A1657ModeCommandResult(
                     A1657ModeCommandStatus.RejectedByDevice,
-                    "Windows HID rejected the A1657 feature report. Multitouch mode was not confirmed.",
+                    "Windows HID 拒绝了 A1657 特性报告，尚未确认多点触控模式。",
                     result.Error);
             }
 
             return new A1657ModeCommandResult(
                 A1657ModeCommandStatus.AcceptedByHidStack,
-                "Windows HID accepted the A1657 multitouch feature report. This does not prove the mouse changed modes; confirm by observing an A1657 input report with ID 0x12.");
+                "Windows HID 已接受 A1657 多点触控特性报告，但这不能证明鼠标已切换模式。请确认是否收到 ID 为 0x12 的 A1657 输入报告。");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -186,7 +186,7 @@ public sealed class MagicMouseModeService
         {
             return new A1657ModeCommandResult(
                 A1657ModeCommandStatus.DeviceOpenFailed,
-                $"The A1657 feature-report request failed: {ex.Message}",
+                $"A1657 特性报告请求失败：{ex.Message}",
                 ex is Win32Exception win32 ? win32.NativeErrorCode : null);
         }
         finally

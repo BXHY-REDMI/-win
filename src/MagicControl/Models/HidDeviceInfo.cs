@@ -23,17 +23,17 @@ public sealed record HidDeviceInfo(
 
             return ProductId switch
             {
-                0x030D => "Magic Mouse (1st generation, PID match)",
-                0x0269 => "Magic Mouse 2 (A1657, PID match)",
-                0x0310 => "Apple Wireless Mouse (PID 0310; exact model unconfirmed)",
-                0x0323 => "Magic Mouse USB-C (2024, PID match)",
-                0x030E => "Magic Trackpad (1st generation, PID match)",
-                0x0265 => "Magic Trackpad 2 (PID match)",
-                0x0267 => "Magic Keyboard (1st generation, A1644, PID match)",
-                0x026C => "Magic Keyboard with Numeric Keypad (PID match)",
-                0x029A => "Magic Keyboard with Touch ID (PID match)",
-                0x029C => "Magic Keyboard (2nd generation, PID match)",
-                0x029F => "Magic Keyboard with Touch ID and Numeric Keypad (PID match)",
+                0x030D => "妙控鼠标（第一代，PID 型号匹配）",
+                0x0269 => "妙控鼠标 2（A1657，PID 型号匹配）",
+                0x0310 => "Apple 无线鼠标（PID 0310，具体型号未确认）",
+                0x0323 => "妙控鼠标（USB‑C，2024，PID 型号匹配）",
+                0x030E => "妙控板（第一代，PID 型号匹配）",
+                0x0265 => "妙控板 2（PID 型号匹配）",
+                0x0267 => "妙控键盘（第一代 A1644，PID 型号匹配）",
+                0x026C => "妙控键盘（带数字键盘，PID 型号匹配）",
+                0x029A => "妙控键盘（带 Touch ID，PID 型号匹配）",
+                0x029C => "妙控键盘（第二代，PID 型号匹配）",
+                0x029F => "妙控键盘（带 Touch ID 和数字键盘，PID 型号匹配）",
                 _ => null
             };
         }
@@ -41,27 +41,29 @@ public sealed record HidDeviceInfo(
 
     public string DisplayName =>
         KnownModel ??
-        (!string.IsNullOrWhiteSpace(ProductName) ? ProductName : "Apple HID device");
+        (!string.IsNullOrWhiteSpace(ProductName) ? ProductName : "Apple HID 设备");
 
     public string DeviceType
     {
         get
         {
             if (UsagePage == 0x0D && Usage == 0x05)
-                return "Trackpad collection";
+                return "触控板集合";
             if (UsagePage == 0x01 && Usage == 0x02)
-                return "Mouse collection";
+                return "鼠标集合";
             if (UsagePage == 0x01 && Usage == 0x06)
-                return "Keyboard collection";
+                return "键盘集合";
 
-            var name = DisplayName;
-            if (name.Contains("Magic Mouse", StringComparison.OrdinalIgnoreCase))
-                return "Magic Mouse (name match)";
-            if (name.Contains("Magic Trackpad", StringComparison.OrdinalIgnoreCase))
-                return "Magic Trackpad (name match)";
-            if (name.Contains("Magic Keyboard", StringComparison.OrdinalIgnoreCase))
-                return "Magic Keyboard (name match)";
-            return "Apple HID collection";
+            if (VendorId is 0x05AC or 0x004C)
+            {
+                if (ProductId is 0x030D or 0x0269 or 0x0310 or 0x0323)
+                    return "妙控鼠标（其他 HID 集合）";
+                if (ProductId is 0x030E or 0x0265 or 0x0324)
+                    return "妙控板（其他 HID 集合）";
+                if (ProductId is 0x0267 or 0x026C or 0x029A or 0x029C or 0x029F)
+                    return "妙控键盘（其他 HID 集合）";
+            }
+            return "Apple HID 集合";
         }
     }
 
@@ -69,5 +71,5 @@ public sealed record HidDeviceInfo(
         (UsagePage == 0x01 && Usage == 0x02) ||
         (UsagePage == 0x0D && Usage == 0x05);
 
-    public string UsageDescription => $"Page 0x{UsagePage:X4} / Usage 0x{Usage:X4}";
+    public string UsageDescription => $"用途页 0x{UsagePage:X4} / 用途 0x{Usage:X4}";
 }

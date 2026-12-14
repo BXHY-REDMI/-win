@@ -8,6 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>MagicControl</AssemblyName>
     <RootNamespace>MagicControl</RootNamespace>
+    <Product>Magic Control 妙控设备管理器</Product>
+    <Description>Apple 妙控鼠标、妙控板和妙控键盘管理工具</Description>
+    <Company>Magic Control</Company>
     <Version>0.1.0</Version>
   </PropertyGroup>
 </Project>

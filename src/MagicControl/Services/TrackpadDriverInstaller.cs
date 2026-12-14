@@ -23,15 +23,15 @@ public sealed class TrackpadDriverInstaller
         IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
-            throw new PlatformNotSupportedException("The signed Precision Touchpad package requires Windows 11.");
+            throw new PlatformNotSupportedException("已签名的精确式触控板驱动需要 Windows 11。");
         if (RuntimeInformation.OSArchitecture != Architecture.X64)
-            throw new PlatformNotSupportedException("This Magic Control build supports the AMD64 driver package only.");
+            throw new PlatformNotSupportedException("当前版本仅支持 AMD64/x64 驱动包。");
 
         using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("MagicControl/0.1");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
-        progress?.Report("Checking the latest signed Magic Trackpad driver…");
+        progress?.Report("正在检查最新的已签名妙控板驱动…");
         using var releaseResponse = await client.GetAsync(ReleaseApi, cancellationToken).ConfigureAwait(false);
         releaseResponse.EnsureSuccessStatusCode();
         using var releaseStream = await releaseResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -41,7 +41,7 @@ public sealed class TrackpadDriverInstaller
         var root = release.RootElement;
         var version = root.TryGetProperty("tag_name", out var tag) ? tag.GetString() ?? "latest" : "latest";
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("The upstream release did not contain a driver asset list.");
+            throw new InvalidDataException("上游版本未提供驱动文件列表。");
 
         var asset = assets.EnumerateArray().FirstOrDefault(item =>
         {
@@ -52,12 +52,12 @@ public sealed class TrackpadDriverInstaller
         });
 
         if (asset.ValueKind == JsonValueKind.Undefined)
-            throw new InvalidDataException("No Windows 11 AMD64 Microsoft-signed driver package was found in the latest release.");
+            throw new InvalidDataException("最新版本中未找到 Windows 11 AMD64 微软签名驱动包。");
 
         var assetName = asset.GetProperty("name").GetString()
-            ?? throw new InvalidDataException("The upstream driver asset has no file name.");
+            ?? throw new InvalidDataException("上游驱动文件缺少文件名。");
         var downloadUrl = asset.GetProperty("browser_download_url").GetString()
-            ?? throw new InvalidDataException("The upstream driver asset has no download URL.");
+            ?? throw new InvalidDataException("上游驱动文件缺少下载地址。");
         if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out var assetUri) ||
             assetUri.Scheme != Uri.UriSchemeHttps ||
             !assetUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
@@ -65,10 +65,10 @@ public sealed class TrackpadDriverInstaller
                 "/vitoplantamura/MagicTrackpad2ForWindows/releases/download/",
                 StringComparison.OrdinalIgnoreCase) ||
             Path.GetFileName(assetName) != assetName)
-            throw new InvalidDataException("The upstream release asset URL or name is not an expected GitHub release download.");
+            throw new InvalidDataException("上游文件名或地址不符合预期的 GitHub 发布下载格式。");
         var assetSize = asset.TryGetProperty("size", out var sizeValue) ? sizeValue.GetInt64() : 0;
         if (assetSize is <= 0 or > MaximumArchiveBytes)
-            throw new InvalidDataException("The driver archive size is outside the permitted download limit.");
+            throw new InvalidDataException("驱动压缩包大小超出允许的下载范围。");
 
         var directory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -77,7 +77,7 @@ public sealed class TrackpadDriverInstaller
         var archivePath = Path.Combine(directory, assetName);
         var extractPath = Path.Combine(directory, "package");
 
-        progress?.Report("Downloading the signed driver package…");
+        progress?.Report("正在下载已签名驱动包…");
         using (var download = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                    .ConfigureAwait(false))
         {
@@ -89,7 +89,7 @@ public sealed class TrackpadDriverInstaller
 
         var downloadedSize = new FileInfo(archivePath).Length;
         if (downloadedSize <= 0 || downloadedSize > MaximumArchiveBytes || downloadedSize != assetSize)
-            throw new InvalidDataException("The downloaded archive size did not match the GitHub release metadata.");
+            throw new InvalidDataException("下载文件大小与 GitHub 发布信息不一致。");
 
         var digest = asset.TryGetProperty("digest", out var digestValue) ? digestValue.GetString() : null;
         if (!string.IsNullOrWhiteSpace(digest) && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
@@ -97,10 +97,10 @@ public sealed class TrackpadDriverInstaller
             await using var file = File.OpenRead(archivePath);
             var actual = Convert.ToHexString(await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false));
             if (!actual.Equals(digest["sha256:".Length..], StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The downloaded driver archive did not match the GitHub release SHA-256 digest.");
+                throw new InvalidDataException("驱动压缩包的 SHA-256 与 GitHub 发布摘要不一致。");
         }
 
-        progress?.Report("Checking package contents and Microsoft signature…");
+        progress?.Report("正在检查驱动包内容和微软签名…");
         if (Directory.Exists(extractPath))
             Directory.Delete(extractPath, recursive: true);
         DriverPackageArchive.ExtractValidated(archivePath, extractPath);
@@ -110,16 +110,16 @@ public sealed class TrackpadDriverInstaller
                 .Any(segment => segment.Equals("AMD64", StringComparison.OrdinalIgnoreCase)))
             .ToArray();
         if (infFiles.Length != 1)
-            throw new InvalidDataException("The archive must contain exactly one AMD64 AmtPtpDevice.inf.");
+            throw new InvalidDataException("压缩包必须且只能包含一个 AMD64 AmtPtpDevice.inf 文件。");
 
         var infPath = infFiles[0];
         var packageDirectory = Path.GetDirectoryName(infPath)!;
         var catalogs = Directory.EnumerateFiles(packageDirectory, "*.cat", SearchOption.TopDirectoryOnly).ToArray();
         var drivers = Directory.EnumerateFiles(packageDirectory, "*.sys", SearchOption.TopDirectoryOnly).ToArray();
         if (catalogs.Length != 1 || drivers.Length != 1)
-            throw new InvalidDataException("The AMD64 driver package must contain exactly one catalog and one driver binary.");
+            throw new InvalidDataException("AMD64 驱动包必须且只能包含一个目录文件和一个驱动二进制文件。");
         if (!VerifyAuthenticodeCatalog(catalogs[0]))
-            throw new InvalidDataException("The driver catalog signature is not valid. The package was not installed.");
+            throw new InvalidDataException("驱动目录签名无效，未安装该驱动包。");
 
         return (infPath, version);
     }
@@ -128,10 +128,10 @@ public sealed class TrackpadDriverInstaller
     {
         var fullPath = Path.GetFullPath(infPath);
         if (!File.Exists(fullPath) || !fullPath.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))
-            throw new FileNotFoundException("The prepared driver INF file was not found.", fullPath);
+            throw new FileNotFoundException("找不到已准备的驱动 INF 文件。", fullPath);
 
         var executable = Environment.ProcessPath
-            ?? throw new InvalidOperationException("Unable to locate the application executable.");
+            ?? throw new InvalidOperationException("无法定位程序文件。");
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = true,
@@ -140,7 +140,7 @@ public sealed class TrackpadDriverInstaller
         start.ArgumentList.Add("--install-trackpad-driver");
         start.ArgumentList.Add(fullPath);
         return Process.Start(start)
-            ?? throw new InvalidOperationException("The elevated driver installer could not be started.");
+            ?? throw new InvalidOperationException("无法启动管理员权限的驱动安装进程。");
     }
 
     public static int RunElevatedInstall(string infPath)

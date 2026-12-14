@@ -1,70 +1,48 @@
-# Magic Control
+# Magic Control 妙控设备管理器
 
-A Windows desktop utility for managing Apple Magic Mouse, Magic Trackpad, and Magic Keyboard.
+面向 Windows 10/11 的 Apple 妙控鼠标、妙控板和妙控键盘管理工具。界面为简体中文。项目以 Magic Utilities 的设备体验为目标，逐项实现公开、可验证的功能；未经过真实设备验证的能力不会标成已支持。
 
-## Current implementation
+## 当前功能
 
-- .NET 8 Windows Forms desktop shell.
-- Windows HID interface enumeration through SetupAPI.
-- Apple USB vendor (VID 0x05AC) and Bluetooth SIG vendor (VID 0x004C) identification.
-- HID top-level usage and input/output/feature report length inspection.
-- Explicit device scan UI.
-- Opt-in asynchronous input-read diagnostics for mouse and trackpad HID collections; keyboard collections remain unopened.
-- Diagnostic UI reports read counts and byte lengths only; raw input reports are discarded.
-- Automatic HID arrival/removal notifications with debounced rescans.
-- Windows-wide mouse wheel speed, pointer speed (1–20), left/right button swap, and Apple Boot Camp two-button-click preference.
-- Windows Precision Touchpad settings launch plus one-click download, catalog-signature verification and UAC installation of the upstream Windows 11 AMD64 signed PTP driver (not bundled).
-- Reversible Windows-wide Apple modifier-key mapping with a saved registry backup.
-- Battery lookup through Windows Bluetooth battery properties plus read-only HID GET_REPORT probes for Magic Mouse 2 A1657 (experimental Bluetooth report 0x90; real-device validation pending) and Magic Mouse USB-C (2024, PID 0x0323).
-- Notification-area mode with Open, Exit, and close-to-tray controls.
-- Optional per-user Windows startup registration (HKCU Run key; no administrator rights).
-- User preferences persisted under `%AppData%\\MagicControl\\settings.json`.
-- Windows x64 GitHub Actions build and downloadable build artifact.
+- 扫描 Apple USB 和蓝牙 HID 设备，显示型号提示、集合用途及报告长度。单个实体设备可能对应多个 HID 集合。
+- 鼠标设置：Windows 全局指针速度、滚动速度、左右键交换；若检测到 Boot Camp 偏好设置，可切换 Apple 双指辅助点按。
+- A1657 触控：可向唯一匹配的妙控鼠标 2（A1657）蓝牙集合发送一次性多点触控命令；选择设备后可运行只读诊断。只有真实报告 `0x12` 到达后，才会解析触点和手势。
+- 妙控板：可打开 Windows 触控板设置；可从上游下载微软签名的 Windows 11 x64 精确式触控板驱动，验证发布摘要与目录签名，并在用户确认及 Windows 管理员授权后安装。驱动不随程序分发。
+- 妙控键盘：提供 Command/Option 与 Win/Alt 的映射切换及恢复。Windows 此映射会影响本机所有键盘，并需注销或重启；目前不支持只映射 A1644，也不解析 Fn 或媒体键。
+- 电量：优先读取 Windows 提供的蓝牙电量；A1657 的 HID 报告 `0x90` 仅作实验性只读探测。A1644 电量协议尚未确认，不会猜测百分比。
+- 连接恢复：诊断期间设备断开后，会重新扫描；仅当原 PnP 身份、VID/PID 和 HID 用途唯一匹配时自动恢复读取。
+- 可选托盘运行和当前用户登录时启动。设置保存在 `%AppData%\MagicControl`。
 
-## Confirmed development hardware
+## 使用
 
-- Magic Mouse 2 A1657: Bluetooth Classic HID, VID 0x004C / PID 0x0269.
-- Magic Keyboard (1st generation) A1644, no numeric keypad: Bluetooth Classic HID, VID 0x004C / PID 0x0267.
+1. 启动程序并点击“扫描设备”。
+2. 在设备列表选择鼠标或触控板集合，再点击“开始输入诊断”。
+3. A1657 若未提供 `0x12` 触控报告，程序会显示读取状态，不会伪造触点或手势。
+4. 修改系统级鼠标或键盘设置前阅读提示；键盘映射会影响所有键盘。
 
-These model labels are PID-based identification hints. The application does not yet claim verified touch gestures or battery percentage for either of these two devices. A1657 battery report 0x90 is now probed experimentally through Windows HID GET_REPORT; successful parsing is not yet confirmed on the target Windows/Bluetooth stack. Windows pointer speed, wheel speed and button-swap controls are system-wide settings, not per-device Magic Mouse controls. The existing Apple mouse driver should be preserved while its exposed input behavior is investigated. Bluetooth Classic battery behavior must be researched separately from BLE GATT.
+原始 HID 报告只在内存中短暂处理，随后清除，不写日志或文件。程序不会安装未签名驱动，不会要求关闭 Secure Boot、内存完整性或启用测试签名，也不会替换已安装的 Apple 驱动。
 
-Closing the main window hides the app in the notification area by default; use the tray menu to reopen or exit. The tray menu can enable or disable launch at sign-in for the current Windows user. Preferences are stored locally in the current user's AppData folder. The current discovery layer reports HID collections, not guaranteed physical-device models. A single physical device may expose several collections. Input reports are read only after the user explicitly starts diagnostics for an eligible mouse or trackpad collection; raw report bytes are immediately discarded. No Feature Reports are sent and no raw report data is persisted.
+## 与 Magic Utilities 的差距
 
-## Project direction
+目前已具备中文桌面界面、设备枚举、系统鼠标设置、有限的 A1657 报告解析路径、Windows 妙控板 PTP 驱动安装入口、电量读取和连接诊断恢复。以下能力仍未完成或未验收：A1657 平滑触摸滚动和真实手势体验、A1644 独立按键/Fn/媒体键配置、A1644 电量协议、低电量提醒，以及本项目自有驱动的 Microsoft 正式签名。详情见[功能与验证表](docs/FEATURE_SUPPORT_MATRIX.md)。
 
-- Target: Windows 10/11 x64.
-- Application stack: C# and .NET 8.
-- Start with user-mode Windows APIs; kernel drivers are out of scope unless real-device evidence proves they are required and a signed, supportable driver path exists.
-- Keep device discovery, HID acquisition, report decoding, gesture processing, keyboard mapping, battery status, and background operation as separate testable modules.
-- Synthetic HID reports are useful for unit tests but never count as real-device compatibility evidence.
-- Do not require test-signing mode or unsigned drivers.
+Magic Utilities 安装包仅用于静态对标。其专有程序和驱动未复制、未安装、未重新分发。
 
-## Planned milestones
+## 构建
 
-1. Device discovery and descriptor diagnostics. (implemented)
-2. Bounded input-read diagnostics for selected mouse/trackpad collections. (implemented; hardware validation pending)
-3. Device arrival/removal notifications. (implemented)
-4. Mouse settings. (Windows-wide pointer/wheel settings and Apple right-click preference; Magic Mouse touch-surface gesture processing is not implemented.)
-5. Trackpad gestures. (one-click signed Windows 11 AMD64 PTP driver install; device-level validation pending)
-6. Keyboard modifier mapping. (reversible system-wide Windows mapping; per-device remapping is not available in this user-mode build)
-7. Battery status. (Windows Bluetooth property plus characterised Magic Mouse 2024 report; experimental A1657 report 0x90 GET_REPORT probe; A1644 protocol remains unverified)
-8. Exact-model gesture decoding, A1657/A1644 battery protocol verification, per-device keyboard remapping, real-device acceptance and signed-driver release certification.
+需要 .NET 8 SDK 和 Windows x64。运行协议测试：
 
-## Build and installation
+```powershell
+dotnet restore src/MagicControl.sln
+dotnet build src/MagicControl.sln --configuration Release
+dotnet run --project tests/MagicControl.ProtocolTests/MagicControl.ProtocolTests.csproj --configuration Release
+```
 
-Pushes to `dev/**` and `main` run the Windows CI workflow. The workflow builds two Windows x64 packages:
+GitHub Actions 会构建自包含便携版和 Inno Setup 用户级安装版，并上传构建产物。设备协议、手感、连接稳定性和驱动签名必须分别进行真实验收；CI 通过不代表硬件兼容。
 
-- `MagicControl-Setup-win-x64.exe`: per-user installer; no administrator rights are required to install the app. It creates a Start Menu shortcut and offers an optional desktop shortcut. The app can request UAC only when installing the signed Trackpad driver or changing the machine-wide keyboard map.
-- `MagicControl-Portable-win-x64.zip`: portable single-file build.
+## 项目状态
 
-The installer preserves `%AppData%\\MagicControl` preferences when the app is uninstalled. It removes the app's own current-user startup entry. Driver packages are downloaded from their upstream publisher at runtime and are not bundled.
-
-The current app version is `0.1.0`; release packages are development builds until real-device acceptance tests are complete.
-
-## Validation policy
-
-Features are marked complete only after relevant automated tests and, where hardware behavior is involved, real-device validation. The project does not yet claim Magic Mouse, Trackpad or Keyboard input compatibility.
-
-## License
-
-No license has been selected yet. All rights remain with their respective owners until a license is added.
+- 目标平台：Windows 10/11 x64。
+- 技术栈：C#、.NET 8、Windows Forms、HID/SetupAPI。
+- 当前版本：0.1.0 开发版。
+- 当前没有选择软件许可证。

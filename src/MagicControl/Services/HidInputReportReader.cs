@@ -46,18 +46,18 @@ public sealed class HidInputReportReader : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
 
         if (!device.SupportsInputDiagnostics)
-            throw new NotSupportedException("Input diagnostics are limited to mouse and trackpad HID collections.");
+            throw new NotSupportedException("输入诊断仅支持鼠标和触控板 HID 集合。");
 
         if (device.InputReportLength is < MinimumReportLength or > MaximumReportLength)
             throw new InvalidOperationException(
-                $"The HID input report length ({device.InputReportLength}) is outside the supported range.");
+                $"HID 输入报告长度 {device.InputReportLength} 字节，超出支持范围。");
 
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_readerTask is { IsCompleted: false })
-                throw new InvalidOperationException("Input diagnostics are already running.");
+                throw new InvalidOperationException("输入诊断已经在运行。");
 
             await CleanupCompletedSessionAsync().ConfigureAwait(false);
 
@@ -74,7 +74,7 @@ public sealed class HidInputReportReader : IAsyncDisposable
             {
                 var error = Marshal.GetLastWin32Error();
                 handle.Dispose();
-                throw new Win32Exception(error, "Unable to open the selected HID collection for input diagnostics.");
+                throw new Win32Exception(error, "无法打开所选 HID 集合进行输入诊断。");
             }
 
             FileStream stream;

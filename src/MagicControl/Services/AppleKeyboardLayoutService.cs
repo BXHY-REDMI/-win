@@ -24,7 +24,7 @@ public static class AppleKeyboardLayoutService
             throw new ArgumentOutOfRangeException(nameof(command));
 
         var executable = Environment.ProcessPath
-            ?? throw new InvalidOperationException("Unable to locate the application executable.");
+            ?? throw new InvalidOperationException("无法定位程序文件。");
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = true,
@@ -32,7 +32,7 @@ public static class AppleKeyboardLayoutService
         };
         start.ArgumentList.Add(command);
         return Process.Start(start)
-            ?? throw new InvalidOperationException("The elevated worker process could not be started.");
+            ?? throw new InvalidOperationException("无法启动管理员权限的键盘设置进程。");
     }
 
     public static int RunElevatedWorker(string command)
@@ -40,7 +40,7 @@ public static class AppleKeyboardLayoutService
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(RegistryPath, writable: true)
-                ?? throw new InvalidOperationException("Windows keyboard layout registry key is unavailable.");
+                ?? throw new InvalidOperationException("Windows 键盘布局注册表项不可用。");
 
             if (command == "--apply-apple-keymap")
             {
@@ -48,7 +48,7 @@ public static class AppleKeyboardLayoutService
                 {
                     var valueExists = key.GetValueNames().Contains(ValueName, StringComparer.OrdinalIgnoreCase);
                     if (valueExists && key.GetValueKind(ValueName) != RegistryValueKind.Binary)
-                        throw new InvalidOperationException("An existing Scancode Map uses an unsupported registry type; no change was made.");
+                        throw new InvalidOperationException("现有扫描码映射的注册表类型不受支持，未做任何更改。");
 
                     var existing = valueExists
                         ? key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as byte[]
@@ -67,10 +67,10 @@ public static class AppleKeyboardLayoutService
             if (command == "--restore-apple-keymap")
             {
                 if (!File.Exists(BackupPath))
-                    throw new InvalidOperationException("No saved keyboard mapping backup exists.");
+                    throw new InvalidOperationException("找不到已保存的键盘映射备份。");
 
                 var backup = JsonSerializer.Deserialize<BackupState>(File.ReadAllText(BackupPath))
-                    ?? throw new InvalidDataException("Keyboard mapping backup is invalid.");
+                    ?? throw new InvalidDataException("键盘映射备份无效。");
 
                 if (backup.HadValue && !string.IsNullOrWhiteSpace(backup.Value))
                     key.SetValue(ValueName, Convert.FromBase64String(backup.Value), RegistryValueKind.Binary);

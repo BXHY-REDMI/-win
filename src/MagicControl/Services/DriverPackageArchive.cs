@@ -22,7 +22,7 @@ public static class DriverPackageArchive
 
         using var archive = ZipFile.OpenRead(archivePath);
         if (archive.Entries.Count == 0 || archive.Entries.Count > MaximumEntries)
-            throw new InvalidDataException("The driver archive contains an invalid number of entries.");
+            throw new InvalidDataException("驱动压缩包中的文件数量无效。");
 
         var root = destination.EndsWith(Path.DirectorySeparatorChar)
             ? destination : destination + Path.DirectorySeparatorChar;
@@ -34,43 +34,43 @@ public static class DriverPackageArchive
             var name = entry.FullName;
             if (string.IsNullOrWhiteSpace(name) || name.Contains('\\') ||
                 name.StartsWith('/') || name.Contains(':') || name.Contains('\0'))
-                throw new InvalidDataException("The driver archive contains an unsafe entry path.");
+                throw new InvalidDataException("驱动压缩包包含不安全的文件路径。");
 
             var isDirectory = name.EndsWith('/');
             var relativeName = isDirectory ? name[..^1] : name;
             var segments = relativeName.Split('/');
             if (segments.Any(segment => segment is "" or "." or ".."))
-                throw new InvalidDataException("The driver archive contains an unsafe relative path.");
+                throw new InvalidDataException("驱动压缩包包含不安全的相对路径。");
             if (relativeName.Length == 0)
-                throw new InvalidDataException("The driver archive contains an empty entry path.");
+                throw new InvalidDataException("驱动压缩包包含空文件路径。");
 
             // Reject Unix symbolic-link entries instead of materializing unexpected filesystem objects.
             var unixType = (entry.ExternalAttributes >> 16) & 0xF000;
             if (unixType == 0xA000)
-                throw new InvalidDataException("Symbolic links are not permitted in driver archives.");
+                throw new InvalidDataException("驱动压缩包不允许包含符号链接。");
 
             var target = Path.GetFullPath(Path.Combine(destination, relativeName.Replace('/', Path.DirectorySeparatorChar)));
             if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The driver archive contains a path outside its extraction directory.");
+                throw new InvalidDataException("驱动压缩包中的路径指向解压目录之外。");
             if (!destinations.Add(target))
-                throw new InvalidDataException("The driver archive contains duplicate or case-colliding paths.");
+                throw new InvalidDataException("驱动压缩包包含重复或大小写冲突的路径。");
 
             if (isDirectory)
             {
                 if (entry.Length != 0)
-                    throw new InvalidDataException("A directory entry unexpectedly contains data.");
+                    throw new InvalidDataException("目录项中意外包含了文件数据。");
                 Directory.CreateDirectory(target);
                 continue;
             }
 
             if (entry.Length < 0 || entry.Length > MaximumEntryBytes)
-                throw new InvalidDataException("A driver archive entry exceeds the permitted size.");
+                throw new InvalidDataException("驱动压缩包中的单个文件超过允许大小。");
             expandedTotal = checked(expandedTotal + entry.Length);
             if (expandedTotal > MaximumExpandedBytes)
-                throw new InvalidDataException("The expanded driver archive exceeds the permitted total size.");
+                throw new InvalidDataException("驱动压缩包解压后的总大小超过允许范围。");
             if (entry.Length > 0 &&
                 (entry.CompressedLength <= 0 || entry.Length > entry.CompressedLength * MaximumCompressionRatio))
-                throw new InvalidDataException("A driver archive entry has an unsafe compression ratio.");
+                throw new InvalidDataException("驱动压缩包中的文件压缩比不安全。");
 
             var parent = Path.GetDirectoryName(target)!;
             Directory.CreateDirectory(parent);
@@ -83,11 +83,11 @@ public static class DriverPackageArchive
             {
                 actualLength = checked(actualLength + read);
                 if (actualLength > entry.Length || actualLength > MaximumEntryBytes)
-                    throw new InvalidDataException("A driver archive entry expanded beyond its declared or permitted size.");
+                    throw new InvalidDataException("驱动压缩包解压后的文件超过声明或允许大小。");
                 output.Write(buffer, 0, read);
             }
             if (actualLength != entry.Length)
-                throw new InvalidDataException("A driver archive entry did not extract to its declared size.");
+                throw new InvalidDataException("驱动压缩包文件解压后的大小与声明不一致。");
         }
     }
 }

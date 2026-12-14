@@ -31,7 +31,7 @@ public sealed class HidDeviceDiscoveryService
             DigcfPresent | DigcfDeviceInterface);
 
         if (deviceInfoSet == InvalidHandleValue)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Unable to enumerate HID interfaces.");
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "无法枚举 HID 设备接口。");
 
         var devices = new List<HidDeviceInfo>();
         try
@@ -49,7 +49,7 @@ public sealed class HidDeviceDiscoveryService
                     var error = Marshal.GetLastWin32Error();
                     if (error == ErrorNoMoreItems)
                         break;
-                    throw new Win32Exception(error, "Failed while enumerating HID interfaces.");
+                    throw new Win32Exception(error, "枚举 HID 设备接口时失败。");
                 }
 
                 var requiredSize = 0;

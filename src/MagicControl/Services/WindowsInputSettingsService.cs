@@ -89,7 +89,7 @@ public sealed class WindowsInputSettingsService
     public void SetAppleTwoButtonClick(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Apple Inc.\Mouse", writable: true)
-            ?? throw new InvalidOperationException("Unable to open Apple mouse preferences.");
+            ?? throw new InvalidOperationException("无法打开 Apple 鼠标偏好设置。");
         key.SetValue("EnableTwoButtonClick", enabled ? 1 : 0, RegistryValueKind.DWord);
     }
 
