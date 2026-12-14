@@ -23,7 +23,7 @@ Output packet (little-endian):
 - `ULONG Sequence`
 - `UCHAR Report[256]`
 
-An empty queue returns `STATUS_NO_MORE_ENTRIES`. The .NET client/parser is in `src/MagicControl/Services/MagicMouseFilterClient.cs`; it validates the packet length and allows only report IDs `0x12` and `0x90`. The A1657 diagnostic reader opens this interface opportunistically, drains captured copies while a direct HID read keeps requests active, and falls back to direct HID data if the interface is absent.
+An empty queue returns `STATUS_NO_MORE_ENTRIES`. The .NET client/parser is in `src/MagicControl/Services/MagicMouseFilterClient.cs`; it validates the packet length and allows only report IDs `0x12` and `0x90`. The A1657 diagnostic reader opens this interface only after correlating the selected HID collection's PnP instance ID and ConfigMgr parent chain with the interface's own devnode instance ID. It accepts only an exact devnode/ancestor match and fails closed on unrelated or ambiguous interfaces. Captured copies are drained while a direct HID read keeps requests active; if no proven match is available, the reader falls back to direct HID data. This software-level PnP ancestry check still requires confirmation against the actual A1657 Bluetooth stack topology on hardware.
 
 ## Build
 
