@@ -247,6 +247,10 @@ static class Program
         if (MagicMouseFilterClient.IsFilterDevnodeAssociated(selected with { DeviceInstanceId = @"HID\COLLECTION", ParentDeviceInstanceIds = Array.Empty<string>() }, @"BTHENUM\\A1657_PARENT"))
             throw new Exception("A filter devnode was associated without an ancestor chain.");
 
+        var stalePnpIdentity = selected with { DeviceInstanceId = @"BTHENUM\\A1657_REPLACED" };
+        if (MagicMouseFilterClient.IsUniqueSelectedDevice(selected, new[] { stalePnpIdentity }))
+            throw new Exception("Filter capture was allowed after the selected HID path was rebound to a different PnP devnode.");
+
         var other = selected with { DevicePath = @"\\\\?\\hid#A1657-other" };
         if (MagicMouseFilterClient.IsUniqueSelectedDevice(selected, new[] { selected, other }))
             throw new Exception("Filter capture was allowed with multiple A1657 mouse collections.");
