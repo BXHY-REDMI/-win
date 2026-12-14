@@ -11,7 +11,7 @@ public readonly record struct TouchPoint(byte Id, int X, int Y, byte Major, byte
     // as an active contact (including the documented near-field state 0x20).
     public bool IsTouching => RawState != 0;
 }
-public sealed record TouchFrame(MagicMouseModel Model, MouseButtons Buttons, short DeltaX, short DeltaY, IReadOnlyList<TouchPoint> Touches, long Timestamp100ns);
+public sealed record TouchFrame(MagicMouseModel Model, MouseButtons Buttons, short DeltaX, short DeltaY, IReadOnlyList<TouchPoint> Touches, long Timestamp100ns, bool HasTouchData = true);
 
 /// <summary>Strict parser for documented Apple Magic Mouse multitouch input reports. It never guesses a model or accepts truncated touch blocks.</summary>
 public static class TouchReportParser
@@ -44,7 +44,8 @@ public static class TouchReportParser
         short dx = BinaryPrimitives.ReadInt16LittleEndian(r.Slice(2, 2));
         short dy = BinaryPrimitives.ReadInt16LittleEndian(r.Slice(4, 2));
         var touchData = r.Length == 8 ? ReadOnlySpan<byte>.Empty : r[Mm2HeaderLength..];
-        frame = new TouchFrame(model, (MouseButtons)(r[1] & 0x03), dx, dy, ParseTouches(touchData), ts);
+        frame = new TouchFrame(model, (MouseButtons)(r[1] & 0x03), dx, dy, ParseTouches(touchData), ts,
+            HasTouchData: r.Length != 8);
         return true;
     }
 

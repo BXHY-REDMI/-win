@@ -9,6 +9,9 @@ public sealed class AppSettings
     public bool InvertSwipeNavigation { get; set; }
     public bool EnableDesktopSwipeActions { get; set; } = true;
     public int GestureSensitivity { get; set; } = 5;
+    public bool EnableSingleFingerTapClick { get; set; }
+    public bool EnableTwoFingerTapRightClick { get; set; }
+    public bool EnableThreeFingerTapMiddleClick { get; set; }
 
     public static string SettingsDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagicControl");

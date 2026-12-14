@@ -41,6 +41,9 @@ public sealed class MainForm : Form
     private readonly CheckBox _enableSwipeNavigation = new();
     private readonly CheckBox _invertSwipeNavigation = new();
     private readonly CheckBox _enableDesktopSwipeActions = new();
+    private readonly CheckBox _singleFingerTapClick = new();
+    private readonly CheckBox _twoFingerTapClick = new();
+    private readonly CheckBox _threeFingerTapClick = new();
     private readonly TrackBar _gestureSensitivity = new() { Minimum = 1, Maximum = 10, TickFrequency = 1, Width = 260 };
     private readonly NumericUpDown _verticalScrollLines = new();
     private readonly NumericUpDown _horizontalScrollLines = new();
@@ -496,9 +499,12 @@ public sealed class MainForm : Form
 
         var clickGroup = CreateGroup("点击与轻点", Point.Empty, Size.Empty);
         var clickFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
-        clickFlow.Controls.Add(CreateUnavailableOption("中键点击", "需要 A1657 触点识别和设备过滤驱动。"));
-        clickFlow.Controls.Add(CreateUnavailableOption("单指轻点", "设备级轻点尚未实现。"));
-        clickFlow.Controls.Add(CreateUnavailableOption("双指轻点", "设备级轻点尚未实现。"));
+        ConfigureTapOption(_singleFingerTapClick, "单指轻点：左键", _settings.EnableSingleFingerTapClick);
+        ConfigureTapOption(_twoFingerTapClick, "双指轻点：右键", _settings.EnableTwoFingerTapRightClick);
+        ConfigureTapOption(_threeFingerTapClick, "三指轻点：中键", _settings.EnableThreeFingerTapMiddleClick);
+        clickFlow.Controls.Add(_singleFingerTapClick);
+        clickFlow.Controls.Add(_twoFingerTapClick);
+        clickFlow.Controls.Add(_threeFingerTapClick);
         clickGroup.Controls.Add(clickFlow);
 
         var modeGroup = CreateGroup("触控功能", Point.Empty, Size.Empty);
@@ -573,8 +579,19 @@ public sealed class MainForm : Form
         _settings.InvertSwipeNavigation = _invertSwipeNavigation.Checked;
         _settings.EnableDesktopSwipeActions = _enableDesktopSwipeActions.Checked;
         _settings.GestureSensitivity = _gestureSensitivity.Value;
+        _settings.EnableSingleFingerTapClick = _singleFingerTapClick.Checked;
+        _settings.EnableTwoFingerTapRightClick = _twoFingerTapClick.Checked;
+        _settings.EnableThreeFingerTapMiddleClick = _threeFingerTapClick.Checked;
         try { _settings.Save(); }
         catch (Exception ex) { MessageBox.Show(this, $"保存手势设置失败：{ex.Message}", "设置保存失败", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    private void ConfigureTapOption(CheckBox control, string text, bool isChecked)
+    {
+        control.Text = text;
+        control.AutoSize = true;
+        control.Checked = isChecked;
+        control.CheckedChanged += (_, _) => SaveGestureSettings();
     }
 
     private GestureEngineOptions CreateGestureOptions()
@@ -1527,6 +1544,9 @@ public sealed class MainForm : Form
             GestureKind.SwipeRight => "向右滑动",
             GestureKind.SwipeUp => "向上滑动",
             GestureKind.SwipeDown => "向下滑动",
+            GestureKind.SingleFingerTap => "单指轻点",
+            GestureKind.TwoFingerTap => "双指轻点",
+            GestureKind.ThreeFingerTap => "三指轻点",
             _ => "未知手势"
         };
         try
@@ -1540,7 +1560,13 @@ public sealed class MainForm : Form
                 {
                     try
                     {
-                        if (gesture.Kind is GestureKind.SwipeLeft or GestureKind.SwipeRight)
+                        if (gesture.Kind == GestureKind.SingleFingerTap && _singleFingerTapClick.Checked)
+                            GestureActionExecutor.ExecuteClick(MouseClickButton.Left);
+                        else if (gesture.Kind == GestureKind.TwoFingerTap && _twoFingerTapClick.Checked)
+                            GestureActionExecutor.ExecuteClick(MouseClickButton.Right);
+                        else if (gesture.Kind == GestureKind.ThreeFingerTap && _threeFingerTapClick.Checked)
+                            GestureActionExecutor.ExecuteClick(MouseClickButton.Middle);
+                        else if (gesture.Kind is GestureKind.SwipeLeft or GestureKind.SwipeRight)
                         {
                             if (_enableSwipeNavigation.Checked)
                             {

@@ -14,6 +14,7 @@ static class Program
             RejectTruncatedAndWrongId(); DecodeGeneration1(); A1657EightByteMotionReportIsAccepted();
             A1657ContactStatesFollowProtocol(); ParserEnforcesMaximumContactCount();
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
+            TapGesturesRequireQuickStationaryUnpressedContacts();
             StaleFramesAreIgnoredWithoutRewindingGestureState();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
@@ -134,6 +135,48 @@ static class Program
         var e=new GestureEngine(); e.Process(Frame(P(1,0,0),P(2,100,0)));
         var g=e.Process(Frame(P(1,0,30),P(2,100,30)));
         Equal(GestureKind.TwoFingerScroll,g!.Kind); Equal(30.0,g.DeltaY);
+    }
+    static void TapGesturesRequireQuickStationaryUnpressedContacts()
+    {
+        var single = new GestureEngine();
+        single.Process(FrameAt(100, P(1, 50, 50)));
+        if (single.Process(new TouchFrame(MagicMouseModel.Generation2, MouseButtons.None, 0, 0,
+                Array.Empty<TouchPoint>(), 500_000, HasTouchData: false)) is not null)
+            throw new Exception("An A1657 motion-only packet was misclassified as a touch release.");
+        Equal(GestureKind.SingleFingerTap, single.Process(FrameAt(1_000_100))?.Kind);
+
+        var two = new GestureEngine();
+        two.Process(FrameAt(2_000_000, P(1, 0, 0), P(2, 100, 0)));
+        Equal(GestureKind.TwoFingerTap, two.Process(FrameAt(3_000_000))?.Kind);
+
+        var three = new GestureEngine();
+        three.Process(FrameAt(4_000_000, P(1, 0, 0), P(2, 50, 0), P(3, 100, 0)));
+        Equal(GestureKind.ThreeFingerTap, three.Process(FrameAt(5_000_000))?.Kind);
+
+        var held = new GestureEngine();
+        held.Process(FrameAt(100, P(1, 0, 0)));
+        if (held.Process(FrameAt(3_000_101)) is not null)
+            throw new Exception("A long press was misclassified as a tap.");
+
+        var moved = new GestureEngine();
+        moved.Process(FrameAt(100, P(1, 0, 0)));
+        moved.Process(FrameAt(200, P(1, 40, 0)));
+        if (moved.Process(FrameAt(300)) is not null)
+            throw new Exception("A moved contact was misclassified as a tap.");
+
+        var clicked = new GestureEngine();
+        clicked.Process(new TouchFrame(MagicMouseModel.Generation2, MouseButtons.Left, 0, 0,
+            new[] { P(1, 0, 0) }, 100));
+        if (clicked.Process(new TouchFrame(MagicMouseModel.Generation2, MouseButtons.None, 0, 0,
+                Array.Empty<TouchPoint>(), 200)) is not null)
+            throw new Exception("A physical mouse click also generated a touch tap.");
+
+        var clickWithMotionReport = new GestureEngine();
+        clickWithMotionReport.Process(FrameAt(100, P(1, 0, 0)));
+        clickWithMotionReport.Process(new TouchFrame(MagicMouseModel.Generation2, MouseButtons.Left, 0, 0,
+            Array.Empty<TouchPoint>(), 150, HasTouchData: false));
+        if (clickWithMotionReport.Process(FrameAt(200)) is not null)
+            throw new Exception("A physical click in an A1657 motion-only report also generated a touch tap.");
     }
     static void StaleFramesAreIgnoredWithoutRewindingGestureState()
     {

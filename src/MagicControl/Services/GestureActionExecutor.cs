@@ -13,6 +13,9 @@ public static class GestureActionExecutor
     private const ushort VkLWin = 0x5B, VkControl = 0x11, VkAlt = 0x12, VkLeft = 0x25, VkRight = 0x27;
     private const uint KeyExtended = 0x0001, KeyUp = 0x0002;
     private const uint MouseWheel = 0x0800, MouseHorizontalWheel = 0x1000;
+    private const uint MouseLeftDown = 0x0002, MouseLeftUp = 0x0004;
+    private const uint MouseRightDown = 0x0008, MouseRightUp = 0x0010;
+    private const uint MouseMiddleDown = 0x0020, MouseMiddleUp = 0x0040;
 
     public static void Execute(GestureEvent gesture)
     {
@@ -39,6 +42,18 @@ public static class GestureActionExecutor
     public static void ExecuteBrowserNavigation(bool back)
     {
         SendChord(VkAlt, back ? (ushort)0x25 : (ushort)0x27);
+    }
+
+    public static void ExecuteClick(MouseClickButton button)
+    {
+        var (down, up) = button switch
+        {
+            MouseClickButton.Left => (MouseLeftDown, MouseLeftUp),
+            MouseClickButton.Right => (MouseRightDown, MouseRightUp),
+            MouseClickButton.Middle => (MouseMiddleDown, MouseMiddleUp),
+            _ => throw new ArgumentOutOfRangeException(nameof(button))
+        };
+        Send(new[] { MouseInput(down, 0), MouseInput(up, 0) });
     }
 
     private static bool IsExtendedKey(ushort key) =>
@@ -126,3 +141,5 @@ public static class GestureActionExecutor
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint inputCount, INPUT[] inputs, int inputSize);
 }
+
+public enum MouseClickButton { Left, Right, Middle }
