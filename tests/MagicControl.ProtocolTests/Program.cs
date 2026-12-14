@@ -12,6 +12,7 @@ static class Program
             RoundTripCoordinates(0,0); RoundTripCoordinates(100,400);
             RoundTripCoordinates(-800,-1200); RoundTripCoordinates(-1100,-1589);
             RejectTruncatedAndWrongId(); DecodeGeneration1(); A1657EightByteMotionReportIsAccepted();
+            A1657ContactStatesFollowProtocol(); ParserEnforcesMaximumContactCount();
             SwipeIsRecognisedOnce(); TwoFingerScrollUsesAccumulatedDelta();
             PinchIsRecognised(); NoiseIsIgnored(); ContactChangeResetsGesture();
             A1657ProcessorDecodesAndRecognisesSwipe(); OtherDevicesAreRejected();
@@ -74,6 +75,40 @@ static class Program
         if (!TouchReportParser.TryParse(MagicMouseModel.Generation2, emptyTouchHeader, 0, out var emptyFrame) ||
             emptyFrame!.Touches.Count != 0)
             throw new Exception("The documented 14-byte zero-contact A1657 report was rejected.");
+    }
+
+    static void A1657ContactStatesFollowProtocol()
+    {
+        var report = ReportWithContact(120);
+        report[21] = 0x20; // Documented non-zero near-field state.
+        if (!TouchReportParser.TryParse(MagicMouseModel.Generation2, report, 789, out var frame))
+            throw new Exception("A1657 near-field contact report was rejected.");
+        if (!frame!.Touches.Single().IsTouching)
+            throw new Exception("A non-zero A1657 contact-state nibble was incorrectly treated as no contact.");
+
+        report[21] = 0x00;
+        if (!TouchReportParser.TryParse(MagicMouseModel.Generation2, report, 790, out frame))
+            throw new Exception("A1657 zero-state contact report was rejected.");
+        if (frame!.Touches.Single().IsTouching)
+            throw new Exception("A zero A1657 contact-state nibble was incorrectly treated as an active contact.");
+    }
+
+    static void ParserEnforcesMaximumContactCount()
+    {
+        var mm2Fifteen = new byte[14 + 15 * 8];
+        mm2Fifteen[0] = 0x12;
+        if (!TouchReportParser.TryParse(MagicMouseModel.Generation2, mm2Fifteen, 0, out _))
+            throw new Exception("The documented maximum of 15 A1657 touch records was rejected.");
+
+        var mm2Sixteen = new byte[14 + 16 * 8];
+        mm2Sixteen[0] = 0x12;
+        if (TouchReportParser.TryParse(MagicMouseModel.Generation2, mm2Sixteen, 0, out _))
+            throw new Exception("An A1657 report exceeding 15 touch records was accepted.");
+
+        var mm1Sixteen = new byte[6 + 16 * 8];
+        mm1Sixteen[0] = 0x29;
+        if (TouchReportParser.TryParse(MagicMouseModel.Generation1, mm1Sixteen, 0, out _))
+            throw new Exception("A generation-1 Magic Mouse report exceeding 15 touch records was accepted.");
     }
 
     static void DecodeGeneration1()
