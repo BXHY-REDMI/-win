@@ -1371,16 +1371,19 @@ public sealed class MainForm : Form
             if (mouse2024Battery is not null)
                 batteries.Add(mouse2024Battery);
 
-            var batteryText = batteries.Count == 0
-                ? "Windows 未提供可用电量。A1657 和 USB‑C 妙控鼠标读取仍属实验性；未确认型号不会显示估算值。"
-                : string.Join(Environment.NewLine, batteries
-                    .GroupBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
-                    .Select(x => $"{LocalizeBatteryDeviceName(x.First().DeviceName)}：{x.First().Percentage}%"));
+            var mouseBatteryText = FormatBatteryStatus(
+                batteries.Where(x => x.DeviceName.Contains("Mouse", StringComparison.OrdinalIgnoreCase)),
+                "Windows 未提供鼠标电量。A1657 与 USB‑C 妙控鼠标仅在读取到有效报告时显示。");
+            var keyboardBatteryText = FormatBatteryStatus(
+                batteries.Where(x => x.DeviceName.Contains("Keyboard", StringComparison.OrdinalIgnoreCase)),
+                "Windows 未提供键盘电量。");
+            _batteryStatus.Text = mouseBatteryText;
             foreach (var label in _batteryLabels)
-                label.Text = batteryText;
+                label.Text = keyboardBatteryText;
         }
         catch (Exception ex)
         {
+            _batteryStatus.Text = $"电池状态暂不可用：{ex.Message}";
             foreach (var label in _batteryLabels)
                 label.Text = $"电池状态暂不可用：{ex.Message}";
         }
@@ -1389,6 +1392,17 @@ public sealed class MainForm : Form
             _batteryRefreshRunning = false;
             _refreshBatteryMenuItem.Enabled = true;
         }
+    }
+
+    private static string FormatBatteryStatus(
+        IEnumerable<DeviceBatteryStatus> statuses, string unavailableText)
+    {
+        var values = statuses
+            .GroupBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Select(status => $"{LocalizeBatteryDeviceName(status.DeviceName)}：{status.Percentage}%")
+            .ToArray();
+        return values.Length == 0 ? unavailableText : string.Join(Environment.NewLine, values);
     }
 
     private async Task StartDiagnosticsAsync()
