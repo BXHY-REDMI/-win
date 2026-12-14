@@ -99,6 +99,14 @@ public sealed class MagicMouseFilterClient : IDisposable
         if (!IsUniqueSelectedDevice(selectedDevice, presentDevices))
             return false;
 
+        // Use the fresh scan's parent chain, not the UI's potentially stale
+        // snapshot. The path + instance-ID check above proves this is the same
+        // selected HID devnode while refreshing its current PnP ancestry.
+        var currentSelectedDevice = presentDevices.Single(device =>
+            MagicControl.Protocol.MagicMouseTouchProcessor.IsSupportedDevice(device) &&
+            string.Equals(device.DevicePath, selectedDevice.DevicePath, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(device.DeviceInstanceId, selectedDevice.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
+
         var interfaceGuid = DeviceInterfaceGuid;
         var deviceInfoSet = SetupDiGetClassDevs(
             ref interfaceGuid, IntPtr.Zero, IntPtr.Zero,
@@ -149,7 +157,7 @@ public sealed class MagicMouseFilterClient : IDisposable
                         continue;
 
                     var filterInstanceId = ReadDeviceInstanceId(deviceInfoSet, ref devInfo);
-                    if (!IsFilterDevnodeAssociated(selectedDevice, filterInstanceId))
+                    if (!IsFilterDevnodeAssociated(currentSelectedDevice, filterInstanceId))
                         continue;
 
                     // The exact PnP ancestor relationship is required; more than one
