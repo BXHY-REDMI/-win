@@ -12,6 +12,8 @@ public sealed record HidDeviceInfo(
     ushort OutputReportLength,
     ushort FeatureReportLength)
 {
+    public string DeviceInstanceId { get; init; } = string.Empty;
+    public IReadOnlyList<string> ParentDeviceInstanceIds { get; init; } = Array.Empty<string>();
     public string? KnownModel
     {
         get
