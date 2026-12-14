@@ -74,10 +74,9 @@ public sealed class MagicMouseFilterClient : IDisposable
 
         DisposeHandle();
 
-        // The private filter interface is registered on the filtered PnP node,
-        // not necessarily on the child HID collection selected by the user.
-        // Until an explicit parent-devnode mapping is available, fail closed
-        // unless exactly one A1657 mouse collection is present and selected.
+        // The filter interface is tied to its SetupAPI devnode. Match that
+        // devnode to the selected HID collection itself or one of its actual
+        // ConfigMgr parent devnodes; never infer association from enumeration order.
         var presentDevices = new HidDeviceDiscoveryService().ScanAppleDevices();
         if (!IsUniqueSelectedDevice(selectedDevice, presentDevices))
             return false;
