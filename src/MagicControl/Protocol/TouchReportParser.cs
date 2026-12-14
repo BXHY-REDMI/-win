@@ -7,7 +7,9 @@ public enum MagicMouseModel { Generation1, Generation2, Generation3 }
 
 public readonly record struct TouchPoint(byte Id, int X, int Y, byte Major, byte Minor, byte Size, int Orientation, byte RawState)
 {
-    public bool IsTouching => RawState is 0x30 or 0x40;
+    // The upstream Linux Magic Mouse driver treats every non-zero state nibble
+    // as an active contact (including the documented near-field state 0x20).
+    public bool IsTouching => RawState != 0;
 }
 public sealed record TouchFrame(MagicMouseModel Model, MouseButtons Buttons, short DeltaX, short DeltaY, IReadOnlyList<TouchPoint> Touches, long Timestamp100ns);
 
@@ -16,6 +18,7 @@ public static class TouchReportParser
 {
     public const int MaximumReportLength = 256;
     private const int Mm2HeaderLength = 14, Mm1HeaderLength = 6, TouchBlockLength = 8;
+    private const int MaximumTouchContacts = 15;
 
     public static bool TryParse(MagicMouseModel model, ReadOnlySpan<byte> report, long timestamp100ns, out TouchFrame? frame)
     {
@@ -34,7 +37,8 @@ public static class TouchReportParser
         // containing the device header and N touch contacts.
         if (r[0] != 0x12 ||
             (r.Length != 8 &&
-             (r.Length < Mm2HeaderLength || (r.Length - Mm2HeaderLength) % TouchBlockLength != 0)))
+             (r.Length < Mm2HeaderLength || (r.Length - Mm2HeaderLength) % TouchBlockLength != 0 ||
+              (r.Length - Mm2HeaderLength) / TouchBlockLength > MaximumTouchContacts)))
             return false;
 
         short dx = BinaryPrimitives.ReadInt16LittleEndian(r.Slice(2, 2));
@@ -47,7 +51,8 @@ public static class TouchReportParser
     private static bool TryParseGeneration1(ReadOnlySpan<byte> r, long ts, out TouchFrame? frame)
     {
         frame = null;
-        if (r[0] != 0x29 || (r.Length - Mm1HeaderLength) % TouchBlockLength != 0) return false;
+        if (r[0] != 0x29 || (r.Length - Mm1HeaderLength) % TouchBlockLength != 0 ||
+            (r.Length - Mm1HeaderLength) / TouchBlockLength > MaximumTouchContacts) return false;
         int rawX = r[1] | ((r[3] >> 2 & 0x03) << 8);
         int rawY = r[2] | ((r[3] >> 4 & 0x03) << 8);
         short dx = (short)SignExtend(rawX, 10), dy = (short)SignExtend(rawY, 10);
